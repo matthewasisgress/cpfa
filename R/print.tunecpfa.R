@@ -7,6 +7,7 @@ print.tunecpfa <-
     kcv.error <- x$kcv.error; est.time <- x$est.time
     method <- x$method; nfac <- x$opt.param$nfac
     nway <- x$lxdim; model <- x$model
+    gauss <- (x$family == "gaussian")
     consts0 <- x$const; zout <- x$z
     if (!(is.null(zout))) {ncovari <- dim(zout)[2]}
     consts <- paste(consts0, collapse = "-")
@@ -19,14 +20,23 @@ print.tunecpfa <-
     cat(paste0("Component Models Fit:"))
     cat(paste0("\n", nway, "-way ", toupper(model), " with ", nfac, 
                " component(s)", " and constraint(s): ", consts), "\n")
-    cat(paste0("\n", "Classification Methods Tuned:"))
+    if (gauss == TRUE) {
+      cat(paste0("\n", "Regression Methods Tuned:"))
+    } else {
+      cat(paste0("\n", "Classification Methods Tuned:"))
+    }
     cat(paste0("\n", method.char), "\n")
     if (!(is.null(zout))) {
       cat(paste0("\n", "Number of Additional Features Included:"))
       cat(paste0("\n", ncovari), "\n")
     }
-    cat(paste0("\n", "KCV Misclassification Error (est. time in seconds) \n 
+    if (gauss == TRUE) {
+      cat(paste0("\n", "KCV Mean Squared Error (est. time in seconds) \n 
                by Model and Method:"), "\n")
+    } else {
+      cat(paste0("\n", "KCV Misclassification Error (est. time in seconds) \n 
+               by Model and Method:"), "\n")
+    }
     for (w in seq_along(nfac)) {
        cnfac <- nfac[w]
        cerror <- kcv.error[which(nfac == cnfac), ]
@@ -36,7 +46,11 @@ print.tunecpfa <-
        for (hh in 1:length(nus)) {
           if (nus[hh] %in% method) {
             colzname <- paste0("error.", tolower(mname[hh]))
-            error <- round(cerror[[colzname]], 4)
+            if (gauss == TRUE) {
+              error <- signif(cerror[[colzname]], 4)
+            } else {
+              error <- round(cerror[[colzname]], 4)
+            }
             colznametime <- paste0("time.", tolower(mname[hh]))
             time <- round(ctime[[colznametime]], 4)
             cat(paste0("  ", mname[hh], ":"))

@@ -12,6 +12,8 @@ cpm <-
     if (length(x) != length(y)) {
       stop("Input 'x' must be same length as input 'y'.") 
     }
+    if (is.factor(x) && (!(is.factor(y)))) {x <- as.integer(x) - 1}
+    if (is.factor(y) && (!(is.factor(x)))) {y <- as.integer(y) - 1}
     if (!(is.null(level))) {
       llev <- length(level)
       if (!(class(level) %in% c("numeric", "integer", "character"))) {
@@ -32,6 +34,10 @@ cpm <-
     }
     x <- as.integer(factor(x, levels = level)) - 1
     y <- as.integer(factor(y, levels = level)) - 1
+    if (any(is.na(x)) || any(is.na(y))) {
+      stop("Inputs 'x' and 'y' cannot contain values that are missing from \n
+           input 'level'.")
+    }
     llev <- length(level)
     cm <- matrix(0, nrow = llev, ncol = llev)
     colnames(cm) <- rownames(cm) <- 1:llev - 1

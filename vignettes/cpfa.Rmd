@@ -2,7 +2,7 @@
 title: "An Introduction to cpfa"
 author: 
   - Matthew Asisgress
-date: "June 2026"
+date: "December 2026"
 output: rmarkdown::pdf_document
 vignette: >
   %\VignetteIndexEntry{An Introduction to cpfa}
@@ -31,6 +31,8 @@ knitr::opts_chunk$set(
 
 > Example 3: Two-way Matrix with Multiclass Response
 
+> Example 4: Three-way Array with Numeric Response
+
 > Concluding Thoughts
 
 > References
@@ -38,8 +40,8 @@ knitr::opts_chunk$set(
 ## Overview
 
 Package **cpfa** implements a k-fold cross-validation procedure to
-predict class labels using component weights from a single mode of a
-Parallel Factor Analysis model-1 (Parafac; Harshman, 1970) or a 
+predict class labels, or a numeric response, using component weights from a 
+single mode of a Parallel Factor Analysis model-1 (Parafac; Harshman, 1970) or a 
 Parallel Factor Analysis model-2 (Parafac2; Harshman, 1972), 
 which is fit to a three-way or four-way data array. The package also 
 supports principal component analysis (PCA) applied to a two-way data matrix. 
@@ -47,9 +49,9 @@ After fitting a Parafac or Parafac2 model with package **multiway** via an
 alternating least squares algorithm (Helwig, 2025), or after fitting a PCA 
 model using the singular value decomposition, estimated component
 weights from one mode of the selected component model are passed to one or more
-classification methods. For each method, a k-fold cross-validation is
-conducted to tune classification parameters using estimated component weights, 
-optimizing class label prediction. This process is repeated over multiple 
+classification or regression methods. For each method, a k-fold cross-validation 
+is conducted to tune parameters using estimated component weights, optimizing 
+prediction. This process is repeated over multiple 
 train-test splits in order to improve the generalizability of results. Multiple 
 constraint options are available to impose on any mode of the Parafac or 
 Parafac2 model during the estimation step (see Helwig, 2017). Multiple numbers
@@ -624,6 +626,118 @@ As such, we omit the heat maps for this example. However, if these were real
 data, such heat maps could reveal relationships between model components and 
 the levels of mode A (i.e., for PCA, the loadings).
 
+## Example 4: Three-way Array with Numeric Response
+
+Package **cpfa** can also predict a numeric response (i.e., regression). We 
+simulate a three-way array whose third mode is related linearly to a numeric 
+response. To do so, we set `family = "gaussian"` in function `simcpfa`. In this 
+case, `corresp` contains target correlations between columns of the third mode's 
+weight matrix and the numeric response. Arguments that only apply to class 
+labels, such as `nclass`, are ignored. The simulated response is drawn from a 
+distribution with a mean of zero and a variance of one. To demonstrate that the 
+units of the response are retained, we rescale it to have a mean of about 50 and 
+a standard deviation of about 10. In R:
+
+```{r, message = FALSE, warning = FALSE}
+# set seed for reproducibility
+set.seed(400)
+
+# specify correlation
+cp <- 0.3
+
+# define target correlation matrix for columns of third mode weight matrix
+corrpred <- matrix(c(1, cp, cp, 1), nrow = 2, ncol = 2)
+
+# define correlations between third mode weight matrix and response vector
+corresp <- rep(.7, 2)
+
+# simulate a three-way array connected to a numeric response
+data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
+                corresp = corresp, modes = 3, corrpred = corrpred, 
+                meanpred = c(0, 0), family = "gaussian")
+
+# define simulated array 'X' and response vector 'y' from the output
+X <- data$X
+y <- 50 + 10 * data$y
+```
+
+We confirm the class and length of `y`, and we confirm that the columns of the
+third mode's weights are linearly associated with `y`:
+
+```{r}
+# examine data object y
+class(y)
+length(y)
+summary(y)
+
+# examine correlations between columns of third mode weights 'Cmat' and 
+# simulated response vector 'y'
+cor(data$Cmat, y)
+```
+
+As shown, `y` is a numeric vector, and both columns of `Cmat` have a positive 
+correlation with `y`.
+
+We specify the regression methods as PLR and support vector machine (SVM; Cortes
+and Vapnik, 1995), where the latter is implemented through package **e1071** 
+(Meyer et al., 2024). For a numeric response, PLR fits a penalized linear 
+regression, and SVM includes an additional tuning parameter, `epsilon`, which 
+sets the width of the zone within which errors are not penalized. Note that all 
+methods except for regularized discriminant analysis (RDA), which requires class 
+labels, can be used with a numeric response. We specify that the response is 
+numeric by setting `gaussian` for input `family`:
+
+```{r}
+# set seed
+set.seed(300)
+
+# initialize tuning parameters and store within a list called 'parameters'
+alpha <- seq(0, 1, length.out = 3)
+gamma <- c(0.01, 0.1)
+cost <- c(1, 4)
+epsilon <- c(0.1, 0.3)
+parameters <- list(alpha = alpha, gamma = gamma, cost = cost, epsilon = epsilon)
+
+# initialize inputs
+method <- c("PLR", "SVM")
+model <- "parafac"
+nfolds <- 5
+nstart <- 3
+nfac <- c(1, 2)
+family <- "gaussian"
+nrep <- 5
+ratio <- 0.8
+const <- c("uncons", "orthog", "uncons")
+
+# implement train-test splits with inner k-fold CV to optimize prediction
+output <- cpfa(x = X, y = y, model = model, nfac = nfac, 
+               nrep = nrep, ratio = ratio, nfolds = nfolds, method = method, 
+               family = family, parameters = parameters, plot.out = FALSE, 
+               parallel = FALSE, const = const, nstart = nstart, 
+               verbose = FALSE)
+```
+
+We examine performance in the output object:
+
+```{r}
+# examine regression performance measures - mean across train-test splits
+output$descriptive$mean[, c("rmse", "mae", "rsq", "cor")]
+```
+
+As shown, root mean squared error (i.e., 'rmse') and mean absolute error (i.e., 
+'mae') are lower, and R-squared (i.e., 'rsq') is higher, for the two-component 
+models. In this case, the data-generating model with two components worked best. 
+Both errors are in the original units of `y`. For more details on regression
+performance measures, see the help file for package function `rpm` via 
+`help(rpm)`.
+
+Functions `plotcpfa` and `pficpfa` can be used as in the previous examples. For 
+a numeric response, `plotcpfa` selects, by default, the number of components 
+with the lowest root mean squared error. For `pficpfa`, note that permutation 
+feature importance is the change in a performance measure. Thus, an important 
+feature has a negative value for measures where lower is better (e.g., 'rmse') 
+and a positive value for measures where higher is better (e.g., 'rsq').
+
 ## Concluding Thoughts
 
 Package **cpfa** implements a k-fold cross-validation procedure, connecting 
@@ -632,7 +746,8 @@ implemented through six popular packages used for classification: **glmnet**;
 **e1071** (Meyer et al., 2024; Cortes and Vapnik, 1995); **randomForest** (Liaw 
 and Wiener, 2002; Breiman, 2001); **nnet** (Ripley, 1994; Venables and Ripley, 
 2002); **rda** (Guo, Hastie, and Tibshirani, 2007, 2023; Friedman, 1989), and 
-**xgboost** (Chen et al., 2025; Friedman, 2001). Parallel computing is 
+**xgboost** (Chen et al., 2025; Friedman, 2001). All of these packages except for 
+**rda** are also used to predict a numeric response. Parallel computing is 
 implemented through packages **parallel** (R Core Team, 2025); **doParallel**
 (Microsoft Corporation and Weston, 2022); and **doRNG** (Gaujoux, 2025). The 
 package also supports principal component analysis applied to a matrix. The 

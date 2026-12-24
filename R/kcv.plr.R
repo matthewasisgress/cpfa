@@ -1,14 +1,17 @@
 kcv.plr <-
   function(x, y, foldid = NULL, alpha, nfolds = NULL, 
-           family = c("binomial", "multinomial"), offset = NULL, lambda = NULL, 
-           weights = NULL, standardize = FALSE, grouped = TRUE, keep = FALSE, 
-           parallel = FALSE, maxit = 1e6) 
+           family = c("binomial", "multinomial", "gaussian"), offset = NULL, 
+           lambda = NULL, weights = NULL, standardize = FALSE, grouped = TRUE, 
+           keep = FALSE, parallel = FALSE, maxit = 1e6) 
 {
     kcvcheck(y = y, nfolds = nfolds, parallel = parallel, foldid = foldid)
     lalpha <- length(alpha)
     cvlist <- vector("list", lalpha)
     if (ncol(x) == 1) {x <- cbind(0, x)}
     if (nfolds == 2) {
+      if ((is.null(weights)) && (family == "gaussian")) {
+        weights <- rep(1, length(y))
+      }
       if (is.null(weights)) {
         frac <- table(y) / length(y)
         names(frac) <- seq_along(levels(as.factor(y))) - 1
@@ -36,7 +39,7 @@ kcv.plr <-
            nlam <- length(fit0$lambda)
          }
          if (!(is.null(lambda))) {
-           lam <- lambda
+           lam <- sort(lambda, decreasing = TRUE)
            nlam <- length(lambda)
          }
          fit1 <- glmnet(x1, y1, family = family, lambda = lam, alpha = v.alpha, 
@@ -61,6 +64,10 @@ kcv.plr <-
               precvm <- ((1 - mean(class1 == y1)) + (1 - mean(class2 == y2)))
               cvm[i] <- precvm / 2
             }
+            if (family == "gaussian") {
+              precvm <- mean((pred1[, i] - y1)^2) + mean((pred2[, i] - y2)^2)
+              cvm[i] <- precvm / 2
+            }
          }
          minid <- which.min(cvm)
          mincv <- cvm[minid]
@@ -73,9 +80,15 @@ kcv.plr <-
       return(list(alpha.id = minid, plr.fit = cvlist[[minid]], 
                   error = mincv[minid], lambda.min = minlam))
     } else {
+      if (family == "gaussian") {
+        type.measure <- "mse"
+      } else {
+        type.measure <- "class"
+      }
       for (h in 1:lalpha) {
          cvlist[[h]] <- cv.glmnet(x, y, family = family, offset = offset,
-                                  weights = weights, type.measure = "class", 
+                                  weights = weights, 
+                                  type.measure = type.measure, 
                                   nfolds = nfolds, foldid = foldid, 
                                   alpha = alpha[h], lambda = lambda, 
                                   grouped = grouped, keep = keep, 

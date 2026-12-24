@@ -1,9 +1,9 @@
 tunecpfa <- 
   function(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1, 
            nfolds = 10, method = c("PLR", "SVM", "RF", "NN", "RDA", "GBM"),
-           family = c("binomial", "multinomial"), parameters = list(), 
-           foldid = NULL, prior = NULL, cmode = NULL, parallel = FALSE, 
-           cl = NULL, verbose = TRUE, compscale = TRUE, 
+           family = c("binomial", "multinomial", "gaussian"), 
+           parameters = list(), foldid = NULL, prior = NULL, cmode = NULL, 
+           parallel = FALSE, cl = NULL, verbose = TRUE, compscale = TRUE, 
            pcarot = c("unrotated", "varimax"), ...)
 {   
     if (!(is.list(parameters))) {
@@ -12,12 +12,12 @@ tunecpfa <-
     if (length(parameters) == 0) {
       size <- nodesize <- ntree <- gamma <- cost <- lambda <- alpha <- NULL 
       subsample <-  max.depth <- eta <- delta <- decay <- rda.alpha <- size
-      nrounds <- subsample
+      nrounds <- epsilon <- subsample
     } else {
       names(parameters) <- tolower(names(parameters))
       paranames <- c("alpha", "lambda", "cost", "gamma", "ntree", "nodesize", 
                      "size", "decay", "rda.alpha", "delta", "eta", "max.depth", 
-                     "subsample", "nrounds")
+                     "subsample", "nrounds", "epsilon")
       paralogical <- paranames %in% names(parameters)
       if (sum(paralogical) == 0) {
         stop("Input 'parameters' was provided but does not contain any \n
@@ -204,7 +204,8 @@ tunecpfa <-
            'list' for 'parafac2', and can be of class 'matrix' for 'pca'. \n
            Else, input 'x' cannot be of a different class.")
     }
-    if (!(is.factor(y))) {stop("Input 'y' must be of class 'factor'.")}
+    family <- famcheck(y = y, family = family)
+    if (family == "gaussian") {y <- as.numeric(y)}
     if (model == "parafac") {
       if (!(length(y) == origdim[cmode])) {
         stop("Length of 'y' must match number of levels in classification \n 
@@ -221,15 +222,7 @@ tunecpfa <-
              mode of 'x'.")
       }
     }
-    if (length(unique(y)) == 0L || length(unique(y)) == 1L) {
-      stop("Input 'y' contains less than two unique labels. Need to provide \n
-           at least two unique labels.")
-    }
     ylev <- length(levels(y))
-    if (!(sum(sort(as.numeric(levels(y))) == 0:(ylev - 1)) == ylev)) {
-      stop("Input 'y' must contain labels of 0 and 1 for binary problems, or \n
-           0, 1, 2, ..., for multiclass problems.")
-    }
     if (!((is.numeric(nfac)) || (is.integer(nfac)))) {
       stop("Input 'nfac' must be of class integer or numeric.")
     }
@@ -239,8 +232,17 @@ tunecpfa <-
     if (!(all(nfac > 0))) {
       stop("Input 'nfac' must contain integers greater than zero.")
     }
-    nfac <- sort(nfac)
+    nfac <- sort(unique(nfac))
     lnfac <- length(nfac)
+    if (model == "pca") {
+      maxfac <- min(xdim[1] - 1L, xdim[2])
+      if (any(nfac > maxfac)) {
+        stop(sprintf("Input 'nfac' cannot contain a value greater than %d \n
+                     when 'model' is 'pca' for this input 'x' (i.e., greater \n
+                     than the number of variables or than the number of \n
+                     observations minus one).", maxfac))
+      }
+    }
     if (!((is.integer(nfolds)) || (is.numeric(nfolds)))) {
       stop("Input 'nfolds' must be of class integer or numeric.")
     }
@@ -268,23 +270,21 @@ tunecpfa <-
       if (any(apply(z, 2, var) == 0)) {
         stop("Input 'z' must contain columns that each have non-zero variance.")
       }
+      zfit <- z
+      colnames(zfit) <- NULL
     }
     if (is.null(foldid)) {
       foldid <- sample(rep(1:nfolds, length.out = length(y)))
     } else {
-      if (model != "pca") {
-        if (length(foldid) != xdim[cmode]) {
-          stop("Input 'foldid' must match number of levels in classification \n
+      if (length(foldid) != length(y)) {
+        stop("Input 'foldid' must match number of levels in classification \n
              mode.")
-        }
-      } else {
-        if (length(foldid) != xdim[1]) {
-          stop("Input 'foldid' must match number of levels in classification \n
-             mode.")
-        }
       }
       if (!(is.integer(foldid))) {
         stop("Input 'foldid' must be of class integer.")
+      }
+      if (any(is.na(foldid))) {
+        stop("Input 'foldid' cannot contain missing values.")
       }
       if (length(unique(foldid)) < 2L) {
         stop("Input 'foldid' must contain IDs for two or more folds.")
@@ -296,20 +296,24 @@ tunecpfa <-
         stop("Input 'foldid' must contain the number of unique values equal \n
              to nfolds.")
       }
+      if (!(all(foldid %in% 1:nfolds))) {
+        stop("Input 'foldid' must contain integers from 1 to 'nfolds'.")
+      }
     }
     omethods <- c("PLR", "SVM", "RF", "NN", "RDA", "GBM") 
-    checkmethod <- sum(toupper(method) %in% omethods)
-    if (checkmethod != length(method)) {
-      stop("Input 'method' contains at least one value that is not valid.")
+    method <- which(omethods %in% methcheck(method = method, family = family))
+    if ((family != "gaussian") && (any(table(y) == 0L)) && 
+        (any(method != 4L))) {
+      stop("Input 'y' contains at least one class with no observations. If \n
+           using function 'cpfa', a training split can lack a rare class. In \n
+           that case, consider setting input 'stratify' to TRUE.")
     }
-    method <- which(omethods %in% toupper(method) == TRUE)
     if (model == "pca") {
       pcarots <- c("unrotated", "varimax")
       pcarot0 <- sum(tolower(pcarot) %in% pcarots)
       if ((pcarot0 == 0L) || (pcarot0 > 1L)) {pcarot <- "unrotated"}
       pcarot <- tolower(pcarot)
     }
-    if (length(method) == 0) {method <- 1:6}
     if (!(is.logical(verbose))) {
       stop("Input 'verbose' must be of class logical.")
     }
@@ -337,7 +341,14 @@ tunecpfa <-
       }
       if (!(is.numeric(cost))) {stop("Input 'cost' must be numeric.")}
       cost <- sort(cost)
-      svm.grid <- expand.grid(gamma, cost)
+      if ((is.null(epsilon)) || (family != "gaussian")) {epsilon <- 0.1}
+      if (!(is.numeric(epsilon))) {stop("Input 'epsilon' must be numeric.")}
+      if (any(epsilon < 0L)) {
+        stop("Input 'epsilon' must contain real numbers equal to or greater \n
+             than zero.")
+      }
+      epsilon <- sort(epsilon)
+      svm.grid <- expand.grid(gamma, cost, epsilon)
     }
     if ('3' %in% method) {
       if (is.null(ntree)) {ntree <- c(100, 200, 400, 600, 800, 1600, 3200)} 
@@ -362,8 +373,8 @@ tunecpfa <-
     }
     if ('4' %in% method) {
       if (is.null(size)) {size <- c(1, 2, 4, 8, 16, 32, 64)} 
-      if (any(size < 0L)) {
-        stop("Input 'size' must be greater than or equal to zero.")
+      if (any(size < 1L)) {
+        stop("Input 'size' must be greater than or equal to one.")
       }
       if (!(all(size == floor(size)))) {
         stop("Input 'size' must contain only integers.")
@@ -425,41 +436,24 @@ tunecpfa <-
       if (!(is.numeric(nrounds))) {stop("Input 'nrounds' must be numeric.")}
       gbm.grid <- expand.grid(eta, max.depth, subsample, nrounds)
     }
-    families <- c("binomial", "multinomial")
-    family <- pmatch(tolower(family), families)
-    lfam <- length(family)
-    if (any(is.na(family))) {
-      stop("Input 'family' must be a character value, either 'binomial' \n
-           or 'multinomial'.")
+    if (family == "gaussian") {
+      if (!(is.null(prior))) {
+        warning("Input 'prior' is ignored when 'family' is 'gaussian'.")
+      }
+      ycenter <- mean(y)
+      yscale <- sd(y)
+      yfit <- (y - ycenter) / yscale
+      errscale <- yscale^2
+      weight <- rep(1, length(y))
+      frac <- pricorrect <- NULL
+    } else {
+      ycenter <- yscale <- NULL
+      yfit <- y
+      errscale <- 1
     }
-    if (lfam == 0L) {
-      stop("Input 'family' must not be NULL.")
-    } else if(lfam > 2L) {
-      stop("Input 'family' must be 'binomial' or 'multinomial'.")
-    } else if (lfam == 2L && (length(levels(y)) == 2L)) {
-      family <- "binomial"
-      warning("Input 'family' was not specified. Two classes detected: \n
-              defaulting to family = 'binomial'.")
-    } else if (lfam == 2L && (length(levels(y)) > 2L)) {
-      family <- "multinomial"
-      warning("Input 'family' was not specified. Three or more classes \n 
-              detected: defaulting to family = 'multinomial'.")
-    } else if (lfam == 1L && family == 1L) {
-      family <- "binomial"
-    } else if (lfam == 1L && family == 2L) {
-      family <- "multinomial"
-    }
-    if ((family == "binomial") && (!(ylev == 2L))) {
-      stop("Input 'family' was detected as 'binomial', but there are not \n
-           exactly two classes. When 'family' is 'binomial', there must be \n
-           exactly two classes.")
-    }
-    if ((family == "multinomial") && (!(ylev > 2L))) {
-      stop("Input 'family' was detected as 'multinomial', but there are not \n
-           more than two classes. When 'family' is 'multinomial', there must \n 
-           be more than two classes.")
-    }
-    if (is.null(prior)) {
+    if (family == "gaussian") {
+      priorweights <- NULL
+    } else if (is.null(prior)) {
       prior <- as.numeric(table(y) / length(y))
       frac <- as.table(prior)
       names(frac) <- seq_along(levels(y)) - 1
@@ -471,8 +465,8 @@ tunecpfa <-
       if (!(abs(sum(prior) - 1) < .Machine$double.eps^0.5)) {
         stop("Values within input 'prior' must sum to one.")
       }
-      if (any(as.numeric(prior)) < 0) {
-        stop("Input 'prior' cannot contain negative numbers.")
+      if (any(as.numeric(prior) <= 0)) {
+        stop("Input 'prior' must contain only positive numbers.")
       }
       if (!(is.numeric(prior))) {stop("Input 'prior' must be numeric.")}
       if (family == "binomial") {
@@ -503,20 +497,22 @@ tunecpfa <-
       }
       frac <- tapply(weight, y, unique)
     }
-    priorweights <- list(weight = weight, frac = frac, pricorrect = pricorrect)
+    if (family != "gaussian") {
+      priorweights <- list(weight = weight, frac = frac, 
+                           pricorrect = pricorrect)
+    }
     if ('1' %in% method) {plr.weights <- weight}
     Aweights <- Bweights <- Cweights <- Phi <- vector("list", lnfac)
     scenters <- sscales <- Aweights
     train.weights <- opt.model <- Aweights                                         
     opt.param <- est.time <- kcv.error <- NULL
     logicheck(parallel); logicheck(compscale)
-    ccluster <- FALSE
     if (parallel == TRUE) {
       if (is.null(cl)) {
         cl <- makeCluster(max(1L, detectCores() - 1L))
-        ce <- clusterEvalQ(cl, library(multiway))
-        ccluster <- TRUE
+        on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
       }
+      ce <- clusterEvalQ(cl, library(multiway))
       clusterSetRNGStream(cl, iseed = sample.int(.Machine$integer.max, 1)) 
       registerDoParallel(cl)
     }
@@ -535,7 +531,7 @@ tunecpfa <-
          Aweights[[w]] <- pfac$A
          Bweights[[w]] <- pfac$B   
          rtrain <- as.matrix(pfac$C)
-         if (!(is.null(z)) && (lxdim == 3L)) {rtrain <- cbind(rtrain, z)}
+         if (!(is.null(z)) && (lxdim == 3L)) {rtrain <- cbind(rtrain, zfit)}
          if (compscale == TRUE) {
            strain <- scale(rtrain)
            scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
@@ -549,7 +545,7 @@ tunecpfa <-
          if (lxdim == 4L) {
            Cweights[[w]] <- pfac$C                                               
            rtrain <- as.matrix(pfac$D)
-           if (!(is.null(z))) {rtrain <- cbind(rtrain, z)}
+           if (!(is.null(z))) {rtrain <- cbind(rtrain, zfit)}
            if (compscale == TRUE) {
              strain <- scale(rtrain)
              scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
@@ -569,12 +565,15 @@ tunecpfa <-
          pfac <- parafac2(X = x, nfac = nfac[w], parallel = parallel, cl = cl,  
                           verbose = verbose, ...)
          toc <- proc.time()
-         if (w == 1) {const <- pfac$control$const}
+         if (w == 1) {
+           const <- pfac$control$const
+           signcheck(const[lxdim])
+         }
          time.pfac <- toc[3] - tic[3]
          Aweights[[w]] <- pfac$A
          Bweights[[w]] <- pfac$B                                                  
          rtrain <- as.matrix(pfac$C)
-         if (!(is.null(z)) && (lxdim == 3L)) {rtrain <- cbind(rtrain, z)}
+         if (!(is.null(z)) && (lxdim == 3L)) {rtrain <- cbind(rtrain, zfit)}
          if (compscale == TRUE) {
            strain <- scale(rtrain)
            scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
@@ -588,7 +587,7 @@ tunecpfa <-
          if (lxdim == 4L) {
            Cweights[[w]] <- pfac$C
            rtrain <- as.matrix(pfac$D)
-           if (!(is.null(z))) {rtrain <- cbind(rtrain, z)}
+           if (!(is.null(z))) {rtrain <- cbind(rtrain, zfit)}
            if (compscale == TRUE) {
              strain <- scale(rtrain)
              scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
@@ -638,7 +637,7 @@ tunecpfa <-
          }
          Aweights[[w]] <- weights
          rtrain <- as.matrix(scores)
-         if (!(is.null(z))) {rtrain <- cbind(rtrain, z)}
+         if (!(is.null(z))) {rtrain <- cbind(rtrain, zfit)}
          if (compscale == TRUE) {
            strain <- scale(rtrain)
            scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
@@ -660,7 +659,7 @@ tunecpfa <-
          } else {
            train.plr <- train
          }
-         plr.results <- kcv.plr(x = train.plr,  y = y, nfolds = nfolds,  
+         plr.results <- kcv.plr(x = train.plr,  y = yfit, nfolds = nfolds,  
                                 foldid = foldid, alpha = alpha,
                                 family = family, lambda = lambda,
                                 weights = plr.weights, parallel = parallel)
@@ -681,10 +680,10 @@ tunecpfa <-
            cat("nfac =", nfac[w], "method = svm", fill = TRUE)
          }
          tic <- proc.time()
-         svm.results <- kcv.svm(x = train, y = y, nfolds = nfolds,
+         svm.results <- kcv.svm(x = train, y = yfit, nfolds = nfolds,
                                 foldid = foldid, svm.grid = svm.grid, 
                                 class.weights = frac, parallel = parallel,
-                                scale = FALSE)
+                                scale = FALSE, family = family)
          toc <- proc.time()
          time.svm <- toc[3] - tic[3]
          error.svm <- svm.results$error
@@ -693,7 +692,7 @@ tunecpfa <-
          optmodel.new[[2]] <- svm.fit <- svm.results$svm.fit
        } else {
          error.svm <- time.svm <- NA
-         svm.opt <- data.frame(NA, NA)
+         svm.opt <- data.frame(NA, NA, NA)
          optmodel.new[[2]] <- NULL
        }
        if ('3' %in% method) {
@@ -701,9 +700,10 @@ tunecpfa <-
            cat("nfac =", nfac[w], "method = rf", fill = TRUE)
          }
          tic <- proc.time()
-         rf.results <- kcv.rf(x = train, y = y, nfolds = nfolds,
+         rf.results <- kcv.rf(x = train, y = yfit, nfolds = nfolds,
                               foldid = foldid, rf.grid = rf.grid, 
-                              classwt = pricorrect, parallel = parallel)
+                              classwt = pricorrect, parallel = parallel,
+                              family = family)
          toc <- proc.time()
          time.rf <- toc[3] - tic[3]
          error.rf <- rf.results$error
@@ -720,15 +720,18 @@ tunecpfa <-
            cat("nfac =", nfac[w], "method = nn", fill = TRUE)
          }
          if (family == "binomial") {
-           entropy <- TRUE; softmax <- FALSE
+           entropy <- TRUE; softmax <- FALSE; linout <- FALSE
+         } else if (family == "multinomial") {
+           entropy <- TRUE; softmax <- TRUE; linout <- FALSE
          } else {
-           entropy <- TRUE; softmax <- TRUE
+           entropy <- FALSE; softmax <- FALSE; linout <- TRUE
          }
          tic <- proc.time()
-         nn.results <- kcv.nn(x = train, y = y, nfolds = nfolds,
+         nn.results <- kcv.nn(x = train, y = yfit, nfolds = nfolds,
                               foldid = foldid, nn.grid = nn.grid, 
                               weights = weight, parallel = parallel,
-                              entropy = entropy, softmax = softmax)
+                              entropy = entropy, softmax = softmax, 
+                              linout = linout, family = family)
          toc <- proc.time()
          time.nn <- toc[3] - tic[3]
          error.nn <- nn.results$error
@@ -765,7 +768,7 @@ tunecpfa <-
            cat("nfac =", nfac[w], "method = gbm", fill = TRUE)
          }
          tic <- proc.time()
-         gbm.results <- kcv.gbm(x = train, y = y, nfolds = nfolds, 
+         gbm.results <- kcv.gbm(x = train, y = yfit, nfolds = nfolds, 
                                 foldid = foldid, family = family, 
                                 gbm.grid = gbm.grid, weights = weight, 
                                 parallel = parallel)
@@ -791,20 +794,23 @@ tunecpfa <-
                                   max.depth = gbm.opt[1, 2], 
                                   subsample = gbm.opt[1, 3], 
                                   nrounds = gbm.opt[1, 4])
+       if (family == "gaussian") {optparam.new$epsilon <- svm.opt[1, 3]}
        esttime.new <- data.frame(nfac = nfac[w], time.pfac = time.pfac,
                                  time.plr = time.plr, time.svm = time.svm,
                                  time.rf = time.rf, time.nn = time.nn,
                                  time.rda = time.rda, time.gbm = time.gbm)
-       kcv.error.new <- data.frame(nfac = nfac[w], error.plr = error.plr,
-                                   error.svm = error.svm, error.rf = error.rf,
-                                   error.nn = error.nn, error.rda = error.rda,
-                                   error.gbm = error.gbm)
+       kcv.error.new <- data.frame(nfac = nfac[w], 
+                                   error.plr = error.plr * errscale,
+                                   error.svm = error.svm * errscale, 
+                                   error.rf = error.rf * errscale,
+                                   error.nn = error.nn * errscale, 
+                                   error.rda = error.rda * errscale,
+                                   error.gbm = error.gbm * errscale)
        opt.param <- rbind(opt.param, optparam.new)
        est.time <- rbind(est.time, esttime.new)
        kcv.error <- rbind(kcv.error, kcv.error.new)
     }                                                                      
-    if ((parallel == TRUE) && (ccluster == TRUE)) {stopCluster(cl)}
-    levels(y) <- names(frac)
+    if (family != "gaussian") {levels(y) <- names(frac)}
     if (lxdim == 2L) {
       tcpfalist <- list(opt.model = opt.model, opt.param = opt.param, 
                         kcv.error = kcv.error, est.time = est.time, 
@@ -814,7 +820,8 @@ tunecpfa <-
                         cmode = cmode, family = family, xdim = xdim, 
                         lxdim = lxdim, train.weights = train.weights, 
                         priorweights = priorweights, scenters = scenters,
-                        sscales = sscales, pcacenter = pcacenter)
+                        sscales = sscales, pcacenter = pcacenter,
+                        ycenter = ycenter, yscale = yscale)
     }
     if (lxdim == 3L) {
       tcpfalist <- list(opt.model = opt.model, opt.param = opt.param, 
@@ -825,7 +832,8 @@ tunecpfa <-
                         cmode = cmode, family = family, xdim = xdim, 
                         lxdim = lxdim, train.weights = train.weights, 
                         priorweights = priorweights, scenters = scenters,
-                        sscales = sscales, pcacenter = NULL)
+                        sscales = sscales, pcacenter = NULL,
+                        ycenter = ycenter, yscale = yscale)
     }
     if (lxdim == 4L) {
       tcpfalist <- list(opt.model = opt.model, opt.param = opt.param, 
@@ -836,7 +844,8 @@ tunecpfa <-
                         cmode = cmode, family = family, xdim = xdim, 
                         lxdim = lxdim, train.weights = train.weights,
                         priorweights = priorweights, scenters = scenters,
-                        sscales = sscales, pcacenter = NULL)
+                        sscales = sscales, pcacenter = NULL,
+                        ycenter = ycenter, yscale = yscale)
     }
     class(tcpfalist) <- "tunecpfa"
     return(tcpfalist)

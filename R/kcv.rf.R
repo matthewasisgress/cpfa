@@ -2,21 +2,23 @@ kcv.rf <-
   function(x, y, foldid = NULL, rf.grid, nfolds = NULL, xtest = NULL, 
            ytest = NULL, classwt = NULL, maxnodes = NULL, importance = FALSE, 
            localImp = FALSE, nPerm = 1, norm.votes = TRUE, do.trace = FALSE, 
-           corr.bias = FALSE, keep.inbag = FALSE, parallel = FALSE) 
+           corr.bias = FALSE, keep.inbag = FALSE, parallel = FALSE, 
+           family = "binomial") 
 {
     kcvcheck(y = y, nfolds = nfolds, parallel = parallel, foldid = foldid)
     if (is.logical(unlist(x)[1])) {
       stop("Input 'x' in random forest contains at least one logical value. \n
            Convert logical values to numeric or integer values to proceed.")
     }
+    gauss <- (family == "gaussian")
     grid.row <- nrow(rf.grid)
     cv.rf <- matrix(rep(0, grid.row * nfolds), ncol = nfolds)
     if (parallel == TRUE) {
       cv.rf <- foreach (gg = 1:nfolds, .combine = cbind, 
                         .packages = 'randomForest') %dorng% {
-                        x.train <- as.matrix(x[which(foldid != gg), ])
+                        x.train <- x[which(foldid != gg), , drop = FALSE]
                         y.train <- y[which(foldid != gg)]
-                        x.test <- as.matrix(x[which(foldid == gg), ])
+                        x.test <- x[which(foldid == gg), , drop = FALSE]
                         y.test <- y[which(foldid == gg)]
                         stortune <- matrix(rep(0, grid.row), ncol = 1)
                         for (yy in 1:grid.row) {
@@ -34,15 +36,19 @@ kcv.rf <-
                                                   corr.bias = corr.bias, 
                                                   keep.inbag = keep.inbag)
                            rf.pred <- predict(rf.fit, x.test, type = 'class')
-                           stortune[yy, 1] <- 1 - mean(rf.pred == y.test) 
+                           if (gauss == TRUE) {
+                             stortune[yy, 1] <- mean((rf.pred - y.test)^2)
+                           } else {
+                             stortune[yy, 1] <- 1 - mean(rf.pred == y.test) 
+                           }
                         }
                         cv.rf[, gg] <- stortune
                }
     } else {
       for (gg in 1:nfolds) {
-         x.train <- as.matrix(x[which(foldid != gg), ])
+         x.train <- x[which(foldid != gg), , drop = FALSE]
          y.train <- y[which(foldid != gg)]
-         x.test <- as.matrix(x[which(foldid == gg), ])
+         x.test <- x[which(foldid == gg), , drop = FALSE]
          y.test <- y[which(foldid == gg)]
          stortune <- matrix(rep(0, grid.row), ncol = 1)
          for (yy in 1:grid.row) {
@@ -55,7 +61,11 @@ kcv.rf <-
                                    corr.bias = corr.bias, 
                                    keep.inbag = keep.inbag)
             rf.pred <- predict(rf.fit, x.test, type = 'class')
-            stortune[yy, 1] <- 1 - mean(rf.pred == y.test) 
+            if (gauss == TRUE) {
+              stortune[yy, 1] <- mean((rf.pred - y.test)^2)
+            } else {
+              stortune[yy, 1] <- 1 - mean(rf.pred == y.test) 
+            }
          }
          cv.rf[, gg] <- stortune
       }

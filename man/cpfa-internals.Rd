@@ -18,6 +18,9 @@
 \alias{postalign}
 \alias{imphelper}
 \alias{repsums}
+\alias{famcheck}
+\alias{methcheck}
+\alias{signcheck}
 
 \description{
   Internal functions for the "cpfa" package.

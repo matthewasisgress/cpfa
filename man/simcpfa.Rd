@@ -5,19 +5,19 @@ Simulate Data for Classification with Parallel Factor Analysis
 }
 \description{
 Simulates a two-way matrix, three-way array, or four-way array; and
-simulates a set of class labels that are related to the simulated matrix or 
-array through one mode of that matrix or array. Data matrix or array is 
-simulated using one of the following component models without constraints: 
-Parafac, Parafac2, or PCA. Weights for mode weight matrices can be drawn from 12 
-common probability distributions. Alternatively, custom weights can be provided 
-for any mode.
+simulates a set of class labels, or a numeric response, related to the 
+simulated matrix or array through one mode of that matrix or array. Data matrix 
+or array is simulated using one of the following component models without 
+constraints: Parafac, Parafac2, or PCA. Weights for mode weight matrices can be 
+drawn from 12 common probability distributions. Alternatively, custom weights 
+can be provided for any mode.
 }
 \usage{
 simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2, 
         smethod = "logistic", nreps = 100, onreps = 10, props = NULL,
         corresp = NULL, meanpred = NULL, modes = 3, corrpred = NULL, 
         pf2num = NULL, Amat = NULL, Bmat = NULL, Cmat = NULL, Dmat = NULL, 
-        Gmat = NULL, Emat = NULL, technical = list())
+        Gmat = NULL, Emat = NULL, technical = list(), family = NULL)
 }
 \arguments{
 \item{arraydim}{
@@ -37,7 +37,7 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
 }
 \item{nclass}{
   Number of classes in simulated class labels. Must be an integer greater than 
-  or equal to 2.
+  or equal to 2. Ignored when \code{family = "gaussian"}.
 }
 \item{smethod}{
   Simulation method, either "logistic" or "eigende". The former implements an 
@@ -45,7 +45,7 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   linear model (slower). The latter uses a multivariate normal
   distribution and constructs a joint covariance matrix, employing an 
   eigendecomposition and assuming class labels arise from discretizing 
-  continuous latent variables (faster).
+  continuous latent variables (faster). Ignored when \code{family = "gaussian"}.
 }
 \item{nreps}{
   Number of replications for simulating class labels for a given set of 
@@ -57,12 +57,13 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
 }
 \item{props}{
   Target proportions for simulated class labels in output 'y'. Defaults to 
-  equal proportions across classes.
+  equal proportions across classes. Ignored when \code{family = "gaussian"}.
 }
 \item{corresp}{
-  Numeric vector of target correlations between simulated class labels and 
-  columns of the classification mode component weight matrix. Must have length 
-  equal to 'nfac'. Defaults to 0.5 for all components.
+  Numeric vector of target correlations between simulated class labels, or the
+  simulated numeric response, and columns of the classification mode component 
+  weight matrix. Must have length equal to 'nfac'. Defaults to 0.5 for all 
+  components.
 }
 \item{meanpred}{
   Numeric vector of means used to generate the classification mode component 
@@ -182,6 +183,13 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
 }
 }
 }
+\item{family}{
+  Optional character value specifying type of response to simulate. Use
+  \code{family = "gaussian"} for a numeric response. For class labels, can be 
+  \code{"binomial"} (when \code{nclass} is 2) or \code{"multinomial"} (when 
+  \code{nclass} is 3 or greater). Defaults to NULL, where class labels are 
+  simulated based on \code{nclass}.
+}
 }
 \details{
   By selecting \code{smethod = "logistic"}, the data array simulation consists 
@@ -237,6 +245,19 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   the cumulative sum of \code{props}. This method offers an efficient, 
   non-iterative alternative that satisfies the target covariance structure 
   without rejection sampling.
+  
+  When \code{family = "gaussian"}, the function simulates a numeric response 
+  instead of class labels. Component weights for the classification mode and the 
+  response are drawn simultaneously from a joint multivariate normal 
+  distribution. The covariance structure is defined by \code{corrpred} and 
+  \code{corresp}, and the response has a population mean of zero and a 
+  population variance of one. If the classification mode weight matrix is 
+  provided, the response is a linear combination of the columns of that matrix 
+  plus normally distributed noise, where expected correlations with the columns 
+  are equal to \code{corresp}. An error is returned if the correlations in 
+  \code{corresp} are impossible given the correlations among component weights. 
+  Arguments \code{nclass}, \code{smethod}, \code{nreps}, \code{onreps}, and 
+  \code{props} are ignored.
   
   The \code{technical} argument controls the probability distributions used to 
   simulate weights for different modes. Currently, \code{technical} is highly 
@@ -302,7 +323,8 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
     \code{model = 'pca'}, \code{X} is an object of class 'matrix'.
   }
   \item{y}{
-    Simulated class labels provided as an object of class 'factor'. When 
+    Simulated class labels provided as an object of class 'factor', or simulated
+    response of class 'numeric' when \code{family = "gaussian"}. When 
     \code{model = 'parafac'} or \code{model = 'parafac2'}, the number 
     of labels is equal to the last element of \code{arraydim}. When 
     \code{model = 'pca'}, the number of labels is equal to the first element
@@ -394,5 +416,23 @@ cor(data$Dmat)
 # simulated class labels
 yproc <- as.numeric(data$y) - 1
 cor(data$Dmat, yproc)
+}
+
+########## Parafac example with 3-way array and numeric response ##########
+\dontrun{
+# set seed for reproducibility
+set.seed(5)
+
+# define target correlation matrix for columns of C mode weights matrix
+cormat <- matrix(c(1, .3, .3, 1), nrow = 2, ncol = 2)
+
+# simulate a three-way array connected to a numeric response
+data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
+                corresp = rep(.6, 2), modes = 3, corrpred = cormat, 
+                family = "gaussian")
+
+# examine correlations between columns of classification mode matrix Cmat and
+# simulated numeric response
+cor(data$Cmat, data$y)
 }
 }

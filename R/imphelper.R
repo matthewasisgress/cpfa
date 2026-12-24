@@ -1,8 +1,10 @@
 imphelper <- 
   function(w, method, opt.model, C.pred, nfac, threshold, storrows, family, 
-           y, ytrain, ylab, opt.param, train.weights) 
+           y, ytrain, ylab, opt.param, train.weights, ycenter = NULL, 
+           yscale = NULL) 
 {
     lmethod <- length(method)
+    num_classes <- length(levels(y))
     type <- "response" 
     storfac <- matrix(NA, nrow = storrows, ncol = lmethod)
     colcount <- 1
@@ -33,6 +35,12 @@ imphelper <-
         storfac[, colcount] <- as.numeric((apply(vals, 1, which.max))) - 1
         colcount <- colcount + 1
       }
+      if (family == "gaussian") {
+        vals <- as.numeric(predict(plr.fit, newx = C.pred.plr, type = type, 
+                                   s = lambda.min))
+        storfac[, colcount] <- vals * yscale + ycenter
+        colcount <- colcount + 1
+      }
     }
     if ('2' %in% method) {
       svm.fit <- opt.model[[w]][[2]]
@@ -48,8 +56,13 @@ imphelper <-
                                  probability = TRUE), "probabilities")
         sord <- cbind(1:ncol(svm.prob), as.numeric(colnames(svm.prob)) + 1)
         svmord <- sord[order(sord[,2]), ]
-        svm.prob <- svm.prob[, svmord[, 1]]
+        svm.prob <- svm.prob[, svmord[, 1], drop = FALSE]
         storfac[, colcount] <- as.numeric((apply(svm.prob, 1, which.max))) - 1
+        colcount <- colcount + 1
+      }
+      if (family == "gaussian") {
+        svm.pred <- as.numeric(predict(svm.fit, C.pred))
+        storfac[, colcount] <- svm.pred * yscale + ycenter
         colcount <- colcount + 1
       }
     }
@@ -66,6 +79,11 @@ imphelper <-
         storfac[, colcount] <- as.numeric((apply(rf.prob, 1, which.max))) - 1
         colcount <- colcount + 1
       }
+      if (family == "gaussian") {
+        rf.pred <- as.numeric(predict(rf.fit, C.pred, type = "response"))
+        storfac[, colcount] <- rf.pred * yscale + ycenter
+        colcount <- colcount + 1
+      }
     }
     if ('4' %in% method) {
       nn.fit <- opt.model[[w]][[4]]
@@ -80,6 +98,11 @@ imphelper <-
         storfac[, colcount] <- as.numeric((apply(nn.prob, 1, which.max))) - 1
         colcount <- colcount + 1
       }
+      if (family == "gaussian") {
+        nn.pred <- as.numeric(predict(nn.fit, newdata = C.pred, type = "raw"))
+        storfac[, colcount] <- nn.pred * yscale + ycenter
+        colcount <- colcount + 1
+      }
     }
     if ('5' %in% method) {
       rda.fit <- opt.model[[w]][[5]]
@@ -87,6 +110,7 @@ imphelper <-
         rda.prob <- predict(rda.fit, x = t(train.weights), 
                             y = as.numeric(ytrain) - 1, 
                             xnew = t(C.pred), type = "posterior")
+        rda.prob <- matrix(rda.prob, ncol = num_classes)
         colnames(rda.prob) <- c(0, 1)
         rda.prob <- rda.prob[, which(colnames(rda.prob) == "1")]
         storfac[, colcount] <- as.numeric(rda.prob > threshold)
@@ -96,6 +120,7 @@ imphelper <-
         rda.prob <- predict(rda.fit, x = t(train.weights), 
                             y = as.numeric(ytrain) - 1, 
                             xnew = t(C.pred), type = "posterior")
+        rda.prob <- matrix(rda.prob, ncol = num_classes)
         storfac[, colcount] <- as.numeric((apply(rda.prob, 1, which.max))) - 1
         colcount <- colcount + 1
       }
@@ -103,14 +128,20 @@ imphelper <-
     if ('6' %in% method) {
       gbm.fit <- opt.model[[w]][[6]]
       xgdata <- xgb.DMatrix(data = C.pred)
-      num_classes <- length(unique(y))
       if (family == "binomial") {
         gbm.pred <- predict(gbm.fit, xgdata)
         storfac[, colcount] <- as.numeric(gbm.pred > threshold)       
       }
       if (family == "multinomial") {
-        gbm.pred <- matrix(predict(gbm.fit, xgdata), ncol = num_classes)
+        gbm.pred <- predict(gbm.fit, xgdata)
+        if (!(is.matrix(gbm.pred))) {
+          gbm.pred <- matrix(gbm.pred, ncol = num_classes, byrow = TRUE)
+        }
         storfac[, colcount] <- as.numeric((apply(gbm.pred, 1, which.max))) - 1
+      }
+      if (family == "gaussian") {
+        gbm.pred <- as.numeric(predict(gbm.fit, xgdata))
+        storfac[, colcount] <- gbm.pred * yscale + ycenter
       }
     } 
     return(storfac)

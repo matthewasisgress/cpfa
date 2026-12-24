@@ -3,8 +3,19 @@ simcpfa <-
            smethod = "logistic", nreps = 100, onreps = 10, props = NULL,
            corresp = NULL, meanpred = NULL, modes = 3, corrpred = NULL, 
            pf2num = NULL, Amat = NULL, Bmat = NULL, Cmat = NULL, Dmat = NULL, 
-           Gmat = NULL, Emat = NULL, technical = list())
+           Gmat = NULL, Emat = NULL, technical = list(), family = NULL)
 {
+    gauss <- FALSE
+    if (!(is.null(family))) {
+      families <- c("binomial", "multinomial", "gaussian")
+      famid <- pmatch(tolower(family), families)
+      if ((length(famid) != 1L) || (any(is.na(famid)))) {
+        stop("Input 'family', when provided, must be a single character value \n
+             of 'binomial', 'multinomial', or 'gaussian'.")
+      }
+      family <- families[famid]
+      if (family == "gaussian") {gauss <- TRUE; nclass <- 2; props <- NULL}
+    }
     if (is.null(nfac)) {
       warning("Input 'nfac' was NULL. 'nfac' was set to 2."); nfac <- 2
     }
@@ -20,6 +31,20 @@ simcpfa <-
       stop("Input 'smethod' must be either 'logistic' or 'eigende'.")
     }
     numcheck(modes)
+    if (is.null(nclass)) {
+      warning("Input 'nclass' was NULL. 'nclass' was set to 2."); nclass <- 2
+    }
+    numcheck(nclass)
+    if ((nclass < 2) || (nclass != floor(nclass))) { 
+      stop("Input 'nclass' must be an integer value of 2 or greater.") 
+    }
+    if ((identical(family, "binomial")) && (nclass != 2)) {
+      stop("Input 'nclass' must be 2 when 'family' is 'binomial'.")
+    }
+    if ((identical(family, "multinomial")) && (nclass < 3)) {
+      stop("Input 'nclass' must be 3 or greater when 'family' is \n
+           'multinomial'.")
+    }
     if (is.null(props)) {props <- rep(1 / nclass, nclass)}
     if ((length(props) != nclass) || (!(is.numeric(props)))) {
       stop("Input 'props' must be a numeric vector of length equal to \n 
@@ -60,13 +85,6 @@ simcpfa <-
     }
     if (any(arraydim < 2) || any(arraydim != floor(arraydim))) { 
       stop("Input 'arraydim' must contain integer values of 2 or greater.") 
-    }
-    if (is.null(nclass)) {
-      warning("Input 'nclass' was NULL. 'nclass' was set to 2."); nclass <- 2
-    }
-    numcheck(nclass)
-    if ((nclass < 2) || (nclass != floor(nclass))) { 
-      stop("Input 'nclass' must be an integer value of 2 or greater.") 
     }
     if (is.null(corresp)) {
       warning("Input 'corresp' was NULL. 'corresp' was set to rep(0.5, nfac).")
@@ -604,7 +622,42 @@ simcpfa <-
       stop("Input 'nclass' has more classes than the number of observations.")
     }
     storXout <- storYout <- NULL; stordatout <- Inf; warnflag <- FALSE; 
-    if (smethod == "logistic") {
+    if (gauss == TRUE) {
+      if (cmodesup == TRUE) {
+        if (modes == 2) {
+          storXout <- Bmat
+        } else if (modes == 3) {
+          storXout <- Cmat
+        } else {
+          storXout <- Dmat
+        }
+        betasim <- try(solve(cor(storXout), corresp), silent = TRUE)
+        if (inherits(betasim, "try-error")) {
+          stop("The provided classification mode weights matrix must have \n
+               linearly independent columns when 'family' is 'gaussian'.")
+        }
+        varexp <- sum(betasim * corresp)
+        if (varexp > (1 + 1e-8)) {
+          stop("Requested correlations are impossible.")
+        }
+        storYout <- scale(storXout) %*% betasim 
+        storYout <- storYout + rnorm(n, mean = 0, sd = sqrt(max(1 - varexp, 0)))
+      } else {
+        Sigjoint <- diag(nfac + 1)
+        Sigjoint[1:nfac, 1:nfac] <- corrpred
+        Sigjoint[1:nfac, nfac + 1] <- corresp
+        Sigjoint[nfac + 1, 1:nfac] <- corresp
+        evj <- eigen(Sigjoint, symmetric = TRUE)
+        if (any(evj$values < -1e-8)) {
+          stop("Requested correlations are impossible.")
+        }
+        L <- evj$vectors %*% diag(sqrt(pmax(evj$values, 0))) %*% t(evj$vectors)
+        rawdats <- matrix(rnorm(n * (nfac + 1)), nrow = n) %*% L
+        storXout <- sweep(rawdats[, 1:nfac, drop = FALSE], 2, 
+                          as.matrix(meanpred), "+")
+        storYout <- rawdats[, nfac + 1]
+      }
+    } else if (smethod == "logistic") {
       Sigma.sqrt <- evc$vectors %*% diag(sqrt(evc$values)) %*% t(evc$vectors) 
       mum <- as.matrix(meanpred)
       if (cmodesup == TRUE) {
@@ -732,7 +785,11 @@ simcpfa <-
            extreme values in 'props' or for impossible target correlations \n 
            in 'corresp'.")
     }
-    y <- factor(as.vector(storYout))
+    if (gauss == TRUE) {
+      y <- as.vector(storYout)
+    } else {
+      y <- factor(as.vector(storYout))
+    }
     if (is.null(Bmat) && (model != "pca")) {
       if ("B" %in% distmodes) {
         dsupply <- sapply(names(disttech), 

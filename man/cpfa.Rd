@@ -10,21 +10,22 @@ array. Also fits a principal component analysis model (PCA) to a two-way matrix.
 Allows for different constraint options on multiple tensor modes. For PCA, 
 allows for either an unrotated or varimax rotated solution. Uses component 
 weights from a single mode of the selected component model as predictors to tune 
-parameters for one or more classification methods via a k-fold cross-validation 
-procedure. Allows for additional features to be included. Predicts class labels 
-and calculates multiple performance measures for binary or multiclass 
-classification across multiple replications with different train-test splits. 
-Provides descriptive statistics to pool output across replications.
+parameters for one or more classification or regression methods via a k-fold 
+cross-validation procedure. Allows for additional features to be included. 
+Predicts class labels for binary or multiclass classification, or predicts a 
+numeric response for regression. Calculates multiple performance measures across
+multiple replications with different train-test splits. Provides descriptive 
+statistics to pool output across replications.
 }
 \usage{
 cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1, 
      nrep = 5, ratio = 0.8, nfolds = 10, align = FALSE,
      method = c("PLR", "SVM", "RF", "NN", "RDA", "GBM"), 
-     family = c("binomial", "multinomial"), parameters = list(), 
+     family = c("binomial", "multinomial", "gaussian"), parameters = list(), 
      type.out = c("measures", "descriptives"), foldid = NULL, prior = NULL, 
      cmode = NULL, seeds = NULL, plot.out = FALSE, plot.measures = NULL, 
      parallel = FALSE, cl = NULL, verbose = TRUE, compscale = TRUE, 
-     pcarot = c("unrotated", "varimax"), light = FALSE, stratify = FALSE,...)
+     pcarot = c("unrotated", "varimax"), light = FALSE, stratify = FALSE, ...)
 }
 \arguments{
 \item{x}{
@@ -37,16 +38,16 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   mode.
 } 
 \item{y}{
-  A vector containing at least two unique class labels. Should be a factor that 
-  contains two or more levels. For binary case, ensure the order of factor 
-  levels (left to right) is such that negative class is first and positive 
-  class is second. Levels should be sequential integers starting from 0, 1, ...,
-  etc.
+  For classification, a factor containing at least two unique class labels. 
+  Levels must be sequential integers in increasing order starting from 0 (i.e., 
+  0 and 1 for the binary case, and 0, 1, 2, ..., for the multiclass case). For 
+  the binary case, 0 is the negative class and 1 is the positive class. For 
+  regression, a numeric vector with non-zero variance. Cannot contain missing 
+  values.
 }
 \item{z}{
-  A matrix containing additional features for classification. Must have number
-  of rows equal to the number of class labels (i.e., equal to the length of 
-  \code{y}). 
+  A matrix containing additional features for classification or regression. Must
+  have number of rows equal to the length of \code{y}. 
 }
 \item{model}{
   Character designating the component model to use, including: 
@@ -84,13 +85,16 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   random forest (RF); feed-forward neural network (NN); regularized 
   discriminant analysis (RDA); and gradient boosting machine (GBM). If none 
   are selected, default is to use all methods with \code{method = c("PLR", 
-  "SVM", "RF", "NN", "RDA", "GBM")}.
+  "SVM", "RF", "NN", "RDA", "GBM")}. When \code{family = "gaussian"}, RDA is not
+  available, and default is to use the other five methods.
 }
 \item{family}{
-  Character value specifying binary classification (\code{family = "binomial"}) 
-  or multiclass classification (\code{family = "multinomial"}). If not 
-  provided, number of levels of input \code{y} is used, where two levels is 
-  binary, and where three or more levels is multiclass.
+  Character value specifying binary classification (\code{family = "binomial"}),
+  multiclass classification (\code{family = "multinomial"}), or regression for a
+  numeric response (\code{family = "gaussian"}). If not provided, input \code{y} 
+  is used to select a value, with a warning. A factor with two levels is binary,
+  a factor with three or more levels is multiclass, and a numeric vector is 
+  regression.
 }
 \item{parameters}{
   List containing arguments related to classification methods. When specified, 
@@ -103,7 +107,8 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 }
 \item{lambda}{
   Optional user-supplied lambda sequence for \code{cv.glmnet} for penalized 
-  logistic regression. Default is NULL.
+  logistic regression. Default is NULL. When \code{family = "gaussian"}, values
+  apply to the standardized response (see Details).
 }
 \item{cost}{
   Values for support vector machine cost parameter; default is 
@@ -114,6 +119,12 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   Values for support vector machine gamma parameter; default is 
   \code{gamma = c(0.00001, 0.01, 0.1, 1, 10, 100, 1000)}. Must be numeric and 
   greater than or equal to 0.
+}
+\item{epsilon}{
+  Values for support vector machine epsilon parameter, which sets the width of 
+  the zone within which errors are not penalized. Expressed in standard 
+  deviations of the response; default is \code{epsilon = 0.1}. Must be numeric 
+  and greater than or equal to 0. Only used when \code{family = "gaussian"}.
 }
 \item{ntree}{
   Values for random forest number of trees parameter; default is 
@@ -128,7 +139,7 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 \item{size}{
   Values for neural network size parameter; default is \code{size = c(1, 2, 4, 
   8, 16, 32, 64)}. Must be numeric and contain only integers greater than or 
-  equal to 0.
+  equal to 1.
 }
 \item{decay}{
   Values for neural network decay parameter; default is \code{decay = c(0.001, 
@@ -168,7 +179,7 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 }
 \item{type.out}{
   Type of output desired: \code{type.out = "measures"} returns an array 
-  containing classification performance measures for all replications while 
+  containing performance measures for all replications while 
   \code{type.out = "descriptives"} returns the list of descriptive statistics 
   calculated across all replications for each performance measure. Both 
   options also provide the estimated training weights and classification 
@@ -177,8 +188,8 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 \item{foldid}{
   List containing, for each replication, an integer vector. Should have length 
   equal to 'nrep'. Each list element contains fold IDs for k-fold 
-  cross-validation. If not provided, fold IDs are generated randomly for the 
-  number of folds \code{nfolds}.
+  cross-validation, using integers of 1 through the number of folds 
+  \code{nfolds}. If not provided, fold IDs are generated randomly.
 }
 \item{prior}{
   Prior probabilities of class membership. If specified, the probabilities 
@@ -186,7 +197,8 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   the observed class proportions for input \code{y} are used. Based on 
   \code{prior}, inverse probability weights are calculated to account for class 
   imbalance. Note that RF and RDA ignore \code{prior} and use uniform priors 
-  to handle imbalance.
+  to handle imbalance. Must contain only positive numbers that sum to one. 
+  Ignored with a warning when \code{family = "gaussian"}.
 }
 \item{cmode}{
   Integer value of 1, 2, or 3 (or 4 if \code{x} is a four-way array) specifying 
@@ -204,19 +216,22 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   \code{seeds = 1:nrep}.
 }
 \item{plot.out}{
-  Logical indicating whether to output one or more box plots of classification 
-  performance measures that are plotted across classification methods and 
-  the number of components. Defaults to \code{FALSE}.
+  Logical indicating whether to output one or more box plots of performance 
+  measures that are plotted across methods and the number of components. 
+  Defaults to \code{FALSE}.
 }
 \item{plot.measures}{
-  Character vector containing values that specify for plotting one or more of 
-  11 possible classification performance measures. Only relevant when 
-  \code{plot.out = TRUE}. Should contain one or more of the following 
-  labels: \code{c("err", "acc", "tpr", "fpr", "tnr", "fnr", "ppv", "npv", 
-  "fdr", "fom", "fs")}. A box plot will be created for each measure that is 
-  specified, summarizing output across replications. Note that additional 
-  information about each label is available in the Details section of the help 
-  file for function \code{cpm}. If NULL, defaults to classification accuracy.
+  Character vector containing values that specify for plotting one or more 
+  performance measures. Only relevant when \code{plot.out = TRUE}. For 
+  classification, should contain one or more of the following 11 labels: 
+  \code{c("err", "acc", "tpr", "fpr", "tnr", "fnr", "ppv", "npv", "fdr", "fom", 
+  "fs")}. For regression, should contain one or more of the following six 
+  labels: \code{c("mse", "rmse", "mae", "mdae", "rsq", "cor")}. A box plot will 
+  be created for each measure that is specified, summarizing output across 
+  replications. Note that additional information about each label is available 
+  in the Details section of the help file for function \code{cpm} (for 
+  classification) or for function \code{rpm} (for regression). If NULL, defaults 
+  to accuracy for classification and to root mean squared error for regression.
 }
 \item{parallel}{
   Logical indicating if parallel computing should be implemented. Defaults to 
@@ -252,14 +267,16 @@ cpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   split. If \code{TRUE}, observations are sampled within each class level of 
   \code{y} to preserve relative class proportions and maintain class 
   representation across splits. If \code{FALSE}, observations are partitioned 
-  via simple random sampling. Defaults to \code{FALSE}.
+  via simple random sampling. Defaults to \code{FALSE}. Ignored with a warning 
+  when \code{family = "gaussian"}.
 }
 \item{...}{
   Additional arguments to be passed to function \code{parafac} for fitting a 
   Parafac model or function \code{parafac2} for fitting a Parafac2 model. 
   Example: can impose different constraints on different modes of the input 
   array using the argument \code{const}. See help file for function 
-  \code{parafac} or for function \code{parafac2} for additional details.
+  \code{parafac} or for function \code{parafac2} for additional details. For
+  Parafac2, consider a non-negative constraint for the last mode (see Details).
 }
 }
 \details{
@@ -305,10 +322,40 @@ are then used to predict class labels. Finally, classification performance
 measures are calculated. The process is repeated over a number of replications 
 with different random splits of the input array and of the class labels at each 
 replication.
+
+When \code{family = "gaussian"}, component weights are used to predict a numeric 
+response instead of class labels, and all methods except RDA are available. RDA
+cannot be used because it requires class labels. PLR fits a penalized linear 
+regression. SVM fits an epsilon-regression, which adds the tuning parameter
+epsilon. RF fits regression trees, where the number of predictors sampled at 
+each node split is set at the default of max(floor(R/3), 1). NN uses a linear 
+output unit and minimizes squared error. GBM also minimizes squared error. For 
+each method, the tuning parameters that minimize the cross-validated mean 
+squared error are selected. In this help file, 'classification mode' refers to 
+the mode whose component weights are predictors, including for regression.
+
+For regression, the response in the training set is standardized to have mean 
+zero and unit variance before methods are tuned, because SVM and NN otherwise 
+depend on the units of the response. Predicted values, cross-validation errors, 
+and performance measures are always returned in the original units. However, 
+models within \code{opt.model}, as well as \code{lambda} and \code{epsilon}, 
+are expressed in units of the standardized response. To obtain coefficients from
+PLR in the original units, multiply all coefficients by \code{yscale}, and then
+add \code{ycenter} to the intercept.
+
+For Parafac2, unless weights for the last mode are constrained, the signs of all
+weights for any single level of the last mode can be reversed without changing 
+the fit of the model (see Helwig, 2013). As a result, weights can differ in sign 
+across observations for no substantive reason, which can make them poor 
+predictors. A non-negative constraint for the last mode removes this ambiguity 
+and is recommended when weights for that mode can be assumed to be non-negative.
+For example, use \code{const = c("uncons", "uncons", "nonneg")} for a three-way 
+array. A warning is given when weights for the last mode are not constrained to 
+be non-negative.
 }
 \value{
   Returns an object of class \code{wrapcpfa} that either \code{(1)} contains a 
-  three-way array with classification performance measures for each model and 
+  three-way array with performance measures for each model and 
   for each replication, or \code{(2)} contains a list with matrices with 
   descriptive statistics for performance measures calculated across all 
   replications. Specify \code{type.out = "measures"} to output the array of 
@@ -343,7 +390,8 @@ replication.
     \code{light = TRUE}, \code{X} is returned only as NULL. 
   }
   \item{y}{
-    Vector of class labels used in input argument \code{y}.
+    Vector of class labels, or numeric response, used in input argument 
+    \code{y}.
   }
   \item{z}{
     Matrix of additional features used in input argument \code{z}.
@@ -357,7 +405,7 @@ replication.
     for the Parafac2 model, or \code{model = "pca"} for the PCA model.
   }
   \item{method}{
-    Classification methods used.
+    Classification or regression methods used.
   }
   \item{const}{
     Constraints used in fitting the component model. When 
@@ -370,8 +418,9 @@ replication.
   }
   \item{family}{
     Character value used to specify binary classification 
-    (\code{family = "binomial"}) or multiclass classification 
-    (\code{family = "multinomial"}).
+    (\code{family = "binomial"}), multiclass classification 
+    (\code{family = "multinomial"}), or regression 
+    (\code{family = "gaussian"}).
   }
   \item{lxdim}{
     Integer specifying the number of modes of the output \code{x}. Identical to 
@@ -425,6 +474,15 @@ replication.
   }
   \item{aligned}{
     Logical indicating whether input \code{align} was set to TRUE or FALSE.
+  }
+  \item{ycenter}{
+    If \code{family = "gaussian"}, a numeric vector containing, for each 
+    replication, the mean of the response in the training set. Otherwise, NULL.
+  }
+  \item{yscale}{
+    If \code{family = "gaussian"}, a numeric vector containing, for each 
+    replication, the standard deviation of the response in the training set. 
+    Otherwise, NULL.
   }
 }
 \note{
@@ -492,6 +550,10 @@ Papers in Phonetics, 22, 30-44.
 
 Harshman, R. and Lundy, M. (1994). PARAFAC: Parallel factor analysis. 
 Computational Statistics and Data Analysis, 18, 39-72.
+
+Helwig, N. (2013). The special sign indeterminacy of the direct-fitting Parafac2 
+model: Some implications, cautions, and recommendations for simultaneous 
+component analysis. Psychometrika, 78(4), 725-739.
 
 Helwig, N. (2017). Estimating latent trends in multivariate longitudinal data 
 via Parafac2 with functional and structural constraints. Biometrical Journal, 
@@ -580,6 +642,40 @@ output <- cpfa(x = data$X, y = data$y, model = model, nfac = 3,
                family = family, parameters = parameters, 
                type.out = "descriptives", seeds = NULL, plot.out = TRUE, 
                parallel = FALSE, const = const, nstart = nstart)
+
+# print performance measure means across train-test splits
+output$descriptive$mean
+}
+
+########## Parafac example with 3-way array and numeric response ##########
+\dontrun{
+# set seed
+set.seed(5)
+
+# define target correlation matrix for columns of C mode weights matrix
+cormat <- matrix(c(1, .3, .3, 1), nrow = 2, ncol = 2)
+
+# simulate a three-way array connected to a numeric response
+data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
+                corresp = rep(.6, 2), modes = 3, corrpred = cormat, 
+                family = "gaussian")
+
+# initialize
+alpha <- seq(0, 1, length = 6)
+gamma <- c(0.01, 0.1)
+cost <- c(1, 4)
+epsilon <- c(0.1, 0.3)
+method <- c("PLR", "SVM")
+parameters <- list(alpha = alpha, gamma = gamma, cost = cost, 
+                   epsilon = epsilon)
+
+# fit Parafac models and use third mode weights to tune regression methods, to 
+# predict the response, and to return performance measures pooled across 
+# multiple train-test splits
+output <- cpfa(x = data$X, y = data$y, model = "parafac", nfac = 1:2, 
+               nrep = 5, ratio = 0.8, nfolds = 5, method = method, 
+               family = "gaussian", parameters = parameters, 
+               type.out = "descriptives", parallel = FALSE, nstart = 5)
 
 # print performance measure means across train-test splits
 output$descriptive$mean

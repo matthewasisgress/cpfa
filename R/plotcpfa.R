@@ -1,5 +1,5 @@
 plotcpfa <- 
-  function(object, cmeasure = "acc", meanvalue = TRUE, supNum = FALSE, 
+  function(object, cmeasure = NULL, meanvalue = TRUE, supNum = FALSE, 
            cmode = NULL, parallel = FALSE, cl = NULL, scale.remode = NULL, 
            newscales = 1, scale.abmode = NULL, sign.remode = NULL, newsigns = 1, 
            sign.abmode = NULL, ...) 
@@ -7,8 +7,14 @@ plotcpfa <-
     if (!(inherits(object, "wrapcpfa"))) {
       stop("Input 'object' must be of class 'wrapcpfa'.")
     }
-    cmeasures <- c("err", "acc", "tpr", "fpr", "tnr", "fnr", "ppv", "npv", 
-                   "fdr", "fom", "fs")
+    if (identical(object$family, "gaussian")) {
+      cmeasures <- c("mse", "rmse", "mae", "mdae", "rsq", "cor")
+      if (is.null(cmeasure)) {cmeasure <- "rmse"}
+    } else {
+      cmeasures <- c("err", "acc", "tpr", "fpr", "tnr", "fnr", "ppv", "npv", 
+                     "fdr", "fom", "fs")
+      if (is.null(cmeasure)) {cmeasure <- "acc"}
+    }
     cmeasure <- tolower(cmeasure)
     ctype <- sum(cmeasures %in% cmeasure)
     if (ctype != 1) {
@@ -18,6 +24,10 @@ plotcpfa <-
     logicheck(meanvalue); logicheck(supNum); logicheck(parallel)
     model <- object$model; const <- object$const
     X <- object$X
+    if (is.null(X)) {
+      stop("Input 'object' does not contain input data 'x' because argument \n
+           'light' was TRUE in function 'cpfa'. Plots cannot be created.")
+    }
     lxdim <- object$lxdim
     flattened <- object$flattened
     if (!(is.null(cmode))) {
@@ -30,11 +40,13 @@ plotcpfa <-
         X <- aperm(X, mode.re)
       } 
       if (model == "pca") {
-        if ((flattened == TRUE) && (cmode > 2L)) {
-          warning("New input 'cmode' is greater than 2, but original input \n
-                  'x' in function 'cpfa' was a 3-way or 4-way array. Because \n 
-                  'x' was an array, it was flattened to a 2-way matrix. Thus, \n 
-                  new 'cmode' is ignored.")
+        if (flattened == TRUE) {
+          if (cmode > 2L) {
+            warning("New input 'cmode' is greater than 2, but original input \n
+                    'x' in function 'cpfa' was a 3-way or 4-way array. \n
+                    Because 'x' was an array, it was flattened to a 2-way \n
+                    matrix. Thus, new 'cmode' is ignored.")
+          }
         } else {
           if (!(cmode %in% (1:lxdim))) {
             stop("Input 'cmode' must be 1 or 2 when model was 'pca'.")
@@ -58,6 +70,10 @@ plotcpfa <-
       }
     }
     values <- object$descriptive
+    if (is.null(values)) {
+      values <- list(mean = apply(object$measure, 1:2, mean, na.rm = TRUE),
+                     median = apply(object$measure, 1:2, median, na.rm = TRUE))
+    }
     if (meanvalue == TRUE) {
       finalvalues <- values$mean
     } else {
@@ -68,7 +84,8 @@ plotcpfa <-
       stop("For selected 'cmeasure', all values are 'NA'. Plots cannot be \n
            created. Consider checking output from function 'cpfa'.")
     }
-    lowisbest <- c("err", "fpr", "fnr", "fdr", "fom")
+    lowisbest <- c("err", "fpr", "fnr", "fdr", "fom", "mse", "rmse", "mae",
+                   "mdae")
     if (cmeasure %in% lowisbest) {
       if (nrow(finalvalues) == 1L) {
         methodnfac <- rownames(finalvalues)
@@ -86,13 +103,12 @@ plotcpfa <-
     nfac.opt <- min(nfac.opt0)
     outstor <- vector("list", 4)
     mapstor <- vector("list", 3)
-    ccluster <- FALSE
     if (parallel == TRUE) {
       if (is.null(cl)) {
         cl <- makeCluster(max(1L, detectCores() - 1L))
-        ce <- clusterEvalQ(cl, library(multiway))
-        ccluster <- TRUE
+        on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
       }
+      ce <- clusterEvalQ(cl, library(multiway))
       clusterSetRNGStream(cl, iseed = sample.int(.Machine$integer.max, 1)) 
       registerDoParallel(cl)
     }
@@ -150,7 +166,6 @@ plotcpfa <-
       mapstor[[1]] <- outstor[[1]] <- weights
       outstor[[2]] <- scores
     }
-    if ((parallel == TRUE) && (ccluster == TRUE)) {stopCluster(cl)}
     plotlabels <- c("A Weights", "B Weights", "C Weights")
     plotlabels2 <- c(plotlabels, "D Weights")
     palette_colors <- colorRampPalette(c("red", "white", "green"))(50)

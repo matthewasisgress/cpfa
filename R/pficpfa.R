@@ -13,7 +13,7 @@ pficpfa <-
   omethods <- c("PLR", "SVM", "RF", "NN", "RDA", "GBM")
   method <- as.character(which(omethods %in% toupper(object$method) == TRUE))
   nfac <- object$nfac
-  family <- object$family
+  family <- suppressWarnings(famcheck(y = object$y, family = object$family))
   predstor <- object$predweights
   trweights <- object$train.weights$Classtrain.weights
   y <- object$y
@@ -110,11 +110,10 @@ pficpfa <-
   nfacseq <- 1:lnfac
   pnfacseq <- nfacseq[!(remover)]
   repstor <- vector(mode = "list", length = nrep)
-  ccluster <- FALSE
   if (parallel == TRUE) {
     if (is.null(cl)) {
       cl <- makeCluster(max(1L, detectCores() - 1L))
-      ccluster <- TRUE
+      on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
     }
     clusterSetRNGStream(cl, iseed = sample.int(.Machine$integer.max, 1)) 
     registerDoParallel(cl)
@@ -125,6 +124,8 @@ pficpfa <-
      opt.param.i <- opt.param[[i]]
      ytrain <- object$y[object$trainIDs[[i]]]
      ylab <- object$y[object$testIDs[[i]]]
+     ycenter <- object$ycenter[i]
+     yscale <- object$yscale[i]
      facstor <- vector(mode = "list", length = length(nfacseq))
      for (w in pnfacseq) {
         if ((safealign == TRUE) && (!(i %in% aggreps[[w]]))) next
@@ -153,9 +154,15 @@ pficpfa <-
                            threshold = threshold, storrows = storrows,
                            family = family, y = y, ytrain = ytrain, ylab = ylab,
                            opt.param = opt.param.i, 
-                           train.weights = trainweight.model)
-        ground0 <- cpm.all(x = as.data.frame(preds), y = as.numeric(ylab) - 1)
-        ground <- ground0$cpms
+                           train.weights = trainweight.model,
+                           ycenter = ycenter, yscale = yscale)
+        if (family == "gaussian") {
+          ground <- rpm.all(x = as.data.frame(preds), y = ylab)
+        } else {
+          ground0 <- cpm.all(x = as.data.frame(preds), 
+                             y = as.numeric(ylab) - 1, level = levels(y))
+          ground <- ground0$cpms
+        }
         flit <- vector(mode = "list", length = ncol(C.pred))
         for (ss in 1:ncol(C.pred)) {
            cfit <- NULL             
@@ -207,10 +214,18 @@ pficpfa <-
                                                    ytrain = ytrain, ylab = ylab, 
                                                    opt.param = opt.param.i, 
                                                    train.weights = 
-                                                     trainweight.model)
-                                shufper0 <- cpm.all(x = as.data.frame(preds), 
-                                                    y = as.numeric(ylab) - 1)
-                                shufper <- shufper0$cpms
+                                                     trainweight.model,
+                                                   ycenter = ycenter, 
+                                                   yscale = yscale)
+                                if (family == "gaussian") {
+                                  shufper <- rpm.all(x = as.data.frame(preds), 
+                                                     y = ylab)
+                                } else {
+                                  shufper0 <- cpm.all(x = as.data.frame(preds), 
+                                                      y = as.numeric(ylab) - 1,
+                                                      level = levels(y))
+                                  shufper <- shufper0$cpms
+                                }
                                 ground - shufper
                               }
            } else {
@@ -236,10 +251,16 @@ pficpfa <-
                                    storrows = storrows, family = family, 
                                    ytrain = ytrain, ylab = ylab, 
                                    opt.param = opt.param.i, 
-                                   train.weights = trainweight.model)
-                shufper0 <- cpm.all(x = as.data.frame(preds), 
-                                    y = as.numeric(ylab) - 1)
-                shufper <- shufper0$cpms
+                                   train.weights = trainweight.model,
+                                   ycenter = ycenter, yscale = yscale)
+                if (family == "gaussian") {
+                  shufper <- rpm.all(x = as.data.frame(preds), y = ylab)
+                } else {
+                  shufper0 <- cpm.all(x = as.data.frame(preds), 
+                                      y = as.numeric(ylab) - 1, 
+                                      level = levels(y))
+                  shufper <- shufper0$cpms
+                }
                 shuflist[[jj]] <- ground - shufper
              }
            }
@@ -249,7 +270,6 @@ pficpfa <-
      }
      repstor[[i]] <- facstor
   }
-  if ((parallel == TRUE) && (ccluster == TRUE)) {stopCluster(cl)}
   repbymod <- aggreps
   impstats <- vector("list", lnfac)
   for (w in pnfacseq) {

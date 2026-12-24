@@ -2,10 +2,10 @@ cpfa <-
   function(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
            nrep = 5, ratio = 0.8, nfolds = 10, align = FALSE,
            method = c("PLR", "SVM", "RF", "NN", "RDA", "GBM"),
-           family = c("binomial", "multinomial"), parameters = list(),
-           type.out = c("measures", "descriptives"), foldid = NULL,
-           prior = NULL, cmode = NULL, seeds = NULL, plot.out = FALSE,
-           plot.measures = NULL, parallel = FALSE, cl = NULL,
+           family = c("binomial", "multinomial", "gaussian"), 
+           parameters = list(), type.out = c("measures", "descriptives"), 
+           foldid = NULL, prior = NULL, cmode = NULL, seeds = NULL, 
+           plot.out = FALSE, plot.measures = NULL, parallel = FALSE, cl = NULL,
            verbose = TRUE, compscale = TRUE, pcarot = c("unrotated", "varimax"),
            light = FALSE, stratify = FALSE, ...)
   {
@@ -175,11 +175,14 @@ cpfa <-
            'list' for 'parafac2', and can be of class 'matrix' for 'pca'. \n
            Else, input 'x' cannot be of a different class.")
     }
-    if (!(is.factor(y))) {stop("Input 'y' must be of class 'factor'.")}
-    ylev <- length(levels(y))
-    if (!(sum(sort(as.numeric(levels(y))) == 0:(ylev - 1)) == ylev)) {
-      stop("Input 'y' must contain labels of 0 and 1 for binary problems, or \n
-           0, 1, 2, ..., for multiclass problems.")
+    family <- famcheck(y = y, family = family)
+    method <- methcheck(method = method, family = family)
+    if (family == "gaussian") {
+      y <- as.numeric(y)
+      if (!(is.null(prior))) {
+        warning("Input 'prior' is ignored when 'family' is 'gaussian'.")
+        prior <- NULL
+      }
     }
     if (model == "parafac") {
       if (!(length(y) == origdim[cmode])) {
@@ -256,6 +259,10 @@ cpfa <-
       }
     }
     logicheck(stratify)
+    if ((stratify == TRUE) && (family == "gaussian")) {
+      warning("Input 'stratify' is ignored when 'family' is 'gaussian'.")
+      stratify <- FALSE
+    }
     if (stratify == TRUE) {
       cla <- unique(y)
       ntrainc0 <- vapply(cla, function(lev) {
@@ -265,6 +272,10 @@ cpfa <-
       ntrain <- sum(ntrainc0)
     } else {
       ntrain <- ceiling(nobs * ratio)
+    }
+    if (ntrain >= nobs) {
+      stop("Input 'ratio' is too large. For the number of observations \n
+           provided, no observations remain for the test set.")
     }
     if (!(is.null(foldid))) {
       if (!(is.list(foldid))) {
@@ -289,12 +300,17 @@ cpfa <-
       stop("Input 'nrep' is 1 while input 'align' is 'TRUE'. Input 'nrep' \n
            must be greater than 1 when input 'align' is 'TRUE'.")
     }
+    if (family == "gaussian") {
+      cmeasures <- c("mse", "rmse", "mae", "mdae", "rsq", "cor")
+    } else {
+      cmeasures <- c("err", "acc", "tpr", "fpr", "tnr", "fnr", "ppv", "npv",
+                     "fdr", "fom", "fs")
+    }
+    nmeasures <- length(cmeasures)
     if (plot.out) {
       if (is.null(plot.measures)) {
         plottype <- 5
       } else {
-        cmeasures <- c("err", "acc", "tpr", "fpr", "tnr", "fnr", "ppv", "npv",
-                       "fdr", "fom", "fs")
         plottype.num <- sum(cmeasures %in% plot.measures)
         if (plottype.num == 0) {
           stop("Input 'plot.out' is true, but input 'plot.measures' does not \n
@@ -304,19 +320,18 @@ cpfa <-
         plottype <- which(cmeasures %in% plot.measures == TRUE) + 3
       }
     }
-    nfac <- sort(nfac)
-    stor <- array(0, dim = c(length(nfac) * length(method), 11, nrep))
+    nfac <- sort(unique(nfac))
+    stor <- array(0, dim = c(length(nfac) * length(method), nmeasures, nrep))
     predstor <- Aw <- Bw <- Cw <- Pw <- vector(mode = "list", length = nrep)
     trainIDs <- testIDs <- opara <- optmod <- Tw <- predstor
+    ycenter <- yscale <- NULL
     cmode0 <- cmode
     if (cmode == lxdim) {cmode <- NULL}
     logicheck(verbose)
-    ccreated <- FALSE
     if ((parallel == TRUE) && (is.null(cl))) {
       cl <- makeCluster(max(1L, detectCores() - 1L))
-      ccreated <- TRUE
+      on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
       registerDoParallel(cl)
-      clusterEvalQ(cl, library(multiway))
     }
     for (i in 1:nrep) {
        if (verbose == TRUE) {cat("nrep =", i, " \n")}
@@ -337,7 +352,11 @@ cpfa <-
        }
        testIDs[[i]] <- alllevels[-train.id]
        y.train <- y[train.id]
-       y.test <- as.numeric(y[-train.id]) - 1
+       if (family == "gaussian") {
+         y.test <- y[-train.id]
+       } else {
+         y.test <- as.numeric(y[-train.id]) - 1
+       }
        if (!(is.null(z))) {
          z.train <- z[train.id, , drop = FALSE]
          z.test <- z[-train.id, , drop = FALSE]
@@ -346,11 +365,11 @@ cpfa <-
        }
        if (model == "parafac") {
          if (lxdim == 3L) {
-           X.train <- x[, , train.id]                       
-           X.test <- x[, , -train.id]
+           X.train <- x[, , train.id, drop = FALSE]                       
+           X.test <- x[, , -train.id, drop = FALSE]
          } else {
-           X.train <- x[, , , train.id]
-           X.test <- x[, , , -train.id]
+           X.train <- x[, , , train.id, drop = FALSE]
+           X.test <- x[, , , -train.id, drop = FALSE]
          }
        } else if (model == "pca") {
          X.train <- x[train.id, , drop = FALSE]
@@ -364,13 +383,16 @@ cpfa <-
        } else {
          cfoldid <- foldid[[i]]
        }
-       tcpfalist <- tunecpfa(x = X.train, y = y.train, z = z.train, 
-                             model = model, nfac = nfac, nfolds = nfolds, 
-                             method = method, family = family, 
-                             parameters = parameters, foldid = cfoldid, 
-                             prior = prior, cmode = NULL, parallel = parallel, 
-                             cl = cl, verbose = verbose, compscale = compscale, 
-                             pcarot = pcarot, ...)
+       tcpfalist <- withCallingHandlers(
+                      tunecpfa(x = X.train, y = y.train, z = z.train, 
+                               model = model, nfac = nfac, nfolds = nfolds, 
+                               method = method, family = family, 
+                               parameters = parameters, foldid = cfoldid, 
+                               prior = prior, cmode = NULL, parallel = parallel, 
+                               cl = cl, verbose = verbose, 
+                               compscale = compscale, pcarot = pcarot, ...),
+                      signwarning = function(w) {
+                        if (i > 1) {invokeRestart("muffleWarning")}})
        Aw[[i]] <- tcpfalist$Aweights
        Bw[[i]] <- tcpfalist$Bweights
        Cw[[i]] <- tcpfalist$Cweights
@@ -380,14 +402,20 @@ cpfa <-
        optmod[[i]] <- tcpfalist$opt.model
        yhat <- predict(object = tcpfalist, newdata = X.test, newdata.z = z.test, 
                        type = "response")           
-       out <- cpm.all(x = yhat, y = y.test, level = levels(y))
-       stor[ , , i] <- as.matrix(out$cpms)
+       if (family == "gaussian") {
+         performance <- rpm.all(x = yhat, y = y.test)
+         ycenter <- c(ycenter, tcpfalist$ycenter)
+         yscale <- c(yscale, tcpfalist$yscale)
+       } else {
+         performance <- cpm.all(x = yhat, y = y.test, level = levels(y))$cpms
+       }
+       stor[ , , i] <- as.matrix(performance)
        predstor[[i]] <- predict(object = tcpfalist, newdata = X.test,
                                 newdata.z = z.test, type = "classify.weights")
     }
     mconst <- tcpfalist$const
-    rnam <- rownames(out$cpms)
-    cnam <- colnames(out$cpms)
+    rnam <- rownames(performance)
+    cnam <- colnames(performance)
     dimnames(stor)[[1]] <- rnam
     dimnames(stor)[[2]] <- cnam
     train.weights <- list(Atrain.weights = Aw, Btrain.weights = Bw,
@@ -398,7 +426,7 @@ cpfa <-
       ncomps <- length(nfac)
       nmethods <- length(method)
       plotstor <- data.frame(matrix(0, nrow = (ncomps * nmethods * nrep),
-                                    ncol = 14))
+                                    ncol = (nmeasures + 3)))
       plotcname <- c("method", "nfac", "rep", colnames(stor))
       colnames(plotstor) <- plotcname
       matnum <- ncomps * nmethods
@@ -412,17 +440,21 @@ cpfa <-
          plotstor[indl:indu, 1] <- methnames
          plotstor[indl:indu, 2] <- nfacnames
          plotstor[indl:indu, 3] <- i
-         plotstor[indl:indu, 4:14] <- stor[, , i]
+         plotstor[indl:indu, 4:(nmeasures + 3)] <- stor[, , i]
       }
       toplot <- colnames(plotstor)[plottype]
       for (j in 1:length(plottype)) {
          pformula <- formula(paste0(toplot[j], " ~ ", "method * nfac"))
-         boxplot(pformula, data = plotstor, ylim = c(0, 1),
+         ylimits <- c(0, 1)
+         if (family == "gaussian") {
+           plotvals <- na.omit(plotstor[[toplot[j]]])
+           if (length(plotvals) > 0L) {ylimits <- range(plotvals)}
+         }
+         boxplot(pformula, data = plotstor, ylim = ylimits,
                  xlab = "Method and Number of Components", na.rm = FALSE,
                  ylab = toupper(toplot[j]), main = "Performance Measure")
       }
     }
-    if (ccreated == TRUE) {stopCluster(cl)}
     if (permflag == TRUE) {x <- aperm(x, perm = order(mode.re))}
     if (light == TRUE) {
       xll <- NULL
@@ -438,7 +470,7 @@ cpfa <-
                        family = family, lxdim = lxdim, trainIDs = trainIDs, 
                        testIDs = testIDs, flattened = flattened, 
                        targetmod = NULL, changeorders = NULL, tccb = NULL,
-                       aligned = FALSE)
+                       aligned = FALSE, ycenter = ycenter, yscale = yscale)
       class(cpfalist) <- "wrapcpfa"
       if (align == TRUE) {
         paligned <- postalign(cpfalist)
@@ -468,7 +500,7 @@ cpfa <-
                        family = family, lxdim = lxdim, trainIDs = trainIDs, 
                        testIDs = testIDs, flattened = flattened, 
                        targetmod = NULL, changeorders = NULL, tccb = NULL,
-                       aligned = FALSE)
+                       aligned = FALSE, ycenter = ycenter, yscale = yscale)
       class(cpfalist) <- "wrapcpfa"
       if (align == TRUE) {
         paligned <- postalign(cpfalist)

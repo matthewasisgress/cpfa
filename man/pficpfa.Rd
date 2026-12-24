@@ -94,7 +94,11 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
   the predicted weight matrix (consisting of components first, then features 
   from argument \code{z} in \code{cpfa}) contains the features. Each feature is 
   permuted \code{nshuffles} times; the importance is the resulting change in 
-  each performance measure, averaged over permutations. When 
+  each performance measure, averaged over permutations. The change is calculated 
+  as the measure before permutation minus the measure after permutation. Thus, 
+  for measures where higher is better (e.g., \code{acc} or \code{rsq}), an 
+  important feature has a positive importance. For measures where lower is 
+  better (e.g., \code{err} or \code{rmse}), it has a negative importance. When 
   \code{type = "marginal"}, the feature is permuted directly, corresponding to 
   the feature importance of Breiman (2001). When \code{type = "conditional"}, a 
   conditioning model (ridge regression or random forest) predicts the feature 
@@ -105,15 +109,18 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
   using the Tucker congruence coefficients in \code{object$tccb}: replications
   whose \code{safealign.stat} value does not exceed \code{safealign.threshold} 
   are excluded. When \code{parallel = TRUE}, parallel computing is used; 
-  otherwise, sequential computing is used.
+  otherwise, sequential computing is used. When function \code{cpfa} was used 
+  with \code{family = "gaussian"}, importance is calculated in the same way 
+  using regression performance measures.
 }
 \value{
   Returns a data frame containing the following nine variables: (1) nfac, a 
   numeric indicating the number of components in the model; (2) feature, an 
   integer indexing a given feature; (3) method, a character indicating the 
-  classification method; (4) metric, a character indicating the classification
-  performance measure used for permutation feature importance (see help file
-  for function \code{cpm} for more information); (5) mean, a numeric value that 
+  classification or regression method; (4) metric, a character indicating the 
+  performance measure used for permutation feature importance (see help file for 
+  function \code{cpm}, or for function \code{rpm} when \code{family} was 
+  \code{"gaussian"}, for more information); (5) mean, a numeric value that 
   is the mean permutation feature importance among all valid replications; (6) 
   median, a numeric value that is the median permutation feature importance 
   among all valid replications; (7) sd, a numeric value that is the standard 

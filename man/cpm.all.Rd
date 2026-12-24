@@ -31,7 +31,8 @@ cpm.all(x, y, ...)
 \details{
 Wrapper function that applies function \code{cpm} to multiple sets of class 
 labels and one other set of labels. See help file for function \code{cpm} for 
-additional details.
+additional details. For a numeric response, see help file for function 
+\code{rpm.all} instead.
 }
 \value{
 Returns a list with the following two elements: 

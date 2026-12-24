@@ -28,8 +28,9 @@ cpm(x, y, level = NULL, fbeta = NULL, prior = NULL)
   \code{x} or \code{y} do not contain all possible classes. Can be of class 
   numeric, integer, or character. Must contain two elements for binary 
   classification, and contain three or more elements for multiclass 
-  classification. If integer, integers should be ordered (e.g., binary with 
-  \code{c(0, 1)}; or three-class with \code{c(0, 1, 2)}). Note: if both 
+  classification. Must contain every label in \code{x} and \code{y}; otherwise,
+  an error is returned. If integer, integers should be ordered (e.g., binary 
+  with \code{c(0, 1)}; or three-class with \code{c(0, 1, 2)}). Note: if both 
   \code{x} and \code{y} jointly contain only a single value (e.g., 1), must 
   specify argument \code{level} in order to identify classification as binary 
   or multiclass. 

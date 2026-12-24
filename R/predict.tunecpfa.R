@@ -139,7 +139,7 @@ predict.tunecpfa <-
             newdata <- newdata
           } else {
             modeval <- 1:lxdim
-            mode.re <- c(modeval[-cmode], cmode)
+            mode.re <- c(cmode, modeval[-cmode])
             newdata <- aperm(newdata, mode.re)
             xdim <- dim(newdata)
           }
@@ -212,6 +212,7 @@ predict.tunecpfa <-
              number of features as the number of features used in the \n
              original input 'z' from 'tunecpfa'.")
       }
+      colnames(newdata.z) <- NULL
     }
     nfac <- object$opt.param$nfac
     opt.param <- object$opt.param
@@ -280,6 +281,17 @@ predict.tunecpfa <-
         warning("Argument 'threshold' is not currently implemented for 
                 multiclass classification.")
       }
+    }
+    if (family == "gaussian") {
+      if (type == "prob") {
+        stop("Input 'type' cannot be 'prob' when 'family' is 'gaussian'. \n
+             Class probabilities are only available for classification.")
+      }
+      if (!(is.null(threshold))) {
+        warning("Input 'threshold' is ignored when 'family' is 'gaussian'.")
+      }
+      ycenter <- object$ycenter
+      yscale <- object$yscale
     }
     stor.name <- NULL
     for (i in 1:lnfac) {
@@ -436,6 +448,12 @@ predict.tunecpfa <-
                                                           which.max))) - 1
                  colcount <- colcount + 1
                }
+               if (family == "gaussian") {
+                 vals <- as.numeric(predict(plr.fit, newx = C.pred.plr, 
+                                            type = type.plr, s = lambda.min))
+                 storfac[, colcount] <- vals * yscale + ycenter
+                 colcount <- colcount + 1
+               }
              }
              if (type == "prob") {
                type.plr <- "response"
@@ -477,9 +495,14 @@ predict.tunecpfa <-
                  sord <- cbind(1:ncol(svm.prob), 
                                as.numeric(colnames(svm.prob)) + 1)
                  svmord <- sord[order(sord[,2]), ]
-                 svm.prob <- svm.prob[, svmord[, 1]]
+                 svm.prob <- svm.prob[, svmord[, 1], drop = FALSE]
                  storfac[, colcount] <- as.numeric((apply(svm.prob, 1, 
                                                           which.max))) - 1
+                 colcount <- colcount + 1
+               }
+               if (family == "gaussian") {
+                 svm.pred <- as.numeric(predict(svm.fit, C.pred))
+                 storfac[, colcount] <- svm.pred * yscale + ycenter
                  colcount <- colcount + 1
                }
              }
@@ -493,10 +516,12 @@ predict.tunecpfa <-
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 storprob[[colcount]] <- attr(predict(svm.fit, C.pred, 
-                                              type = type.svm,
-                                              probability = TRUE),
-                                              "probabilities")
+                 svm.prob <- attr(predict(svm.fit, C.pred, type = type.svm,
+                                  probability = TRUE), "probabilities")
+                 sord <- cbind(1:ncol(svm.prob), 
+                               as.numeric(colnames(svm.prob)) + 1)
+                 svmord <- sord[order(sord[,2]), ]
+                 storprob[[colcount]] <- svm.prob[, svmord[, 1], drop = FALSE]
                  colcount <- colcount + 1
                }
              }
@@ -514,6 +539,12 @@ predict.tunecpfa <-
                  rf.prob <- predict(rf.fit, C.pred, type = "prob")
                  storfac[, colcount] <- as.numeric((apply(rf.prob, 1, 
                                                           which.max))) - 1
+                 colcount <- colcount + 1
+               }
+               if (family == "gaussian") {
+                 rf.pred <- as.numeric(predict(rf.fit, C.pred, 
+                                               type = "response"))
+                 storfac[, colcount] <- rf.pred * yscale + ycenter
                  colcount <- colcount + 1
                }
              }
@@ -545,6 +576,12 @@ predict.tunecpfa <-
                                                           which.max))) - 1
                  colcount <- colcount + 1
                }
+               if (family == "gaussian") {
+                 nn.pred <- as.numeric(predict(nn.fit, newdata = C.pred, 
+                                               type = "raw"))
+                 storfac[, colcount] <- nn.pred * yscale + ycenter
+                 colcount <- colcount + 1
+               }
              }
              if (type == "prob") {
                if (family == "binomial") {
@@ -561,11 +598,13 @@ predict.tunecpfa <-
            }
            if ('5' %in% method) {
              rda.fit <- opt.model[[w]][[5]]
+             num_classes <- length(levels(oyold))
              if (type == "response") {
                if (family == "binomial") {
                  rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
                                      y = as.numeric(oyold) - 1, 
                                      xnew = t(C.pred), type = "posterior")
+                 rda.prob <- matrix(rda.prob, ncol = num_classes)
                  colnames(rda.prob) <- c(0, 1)
                  rda.prob <- rda.prob[, which(colnames(rda.prob) == "1")]
                  storfac[, colcount] <- as.numeric(rda.prob > threshold)
@@ -575,6 +614,7 @@ predict.tunecpfa <-
                  rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
                                      y = as.numeric(oyold) - 1, 
                                      xnew = t(C.pred), type = "posterior")
+                 rda.prob <- matrix(rda.prob, ncol = num_classes)
                  storfac[, colcount] <- as.numeric((apply(rda.prob, 1, 
                                                           which.max))) - 1
                  colcount <- colcount + 1
@@ -585,17 +625,20 @@ predict.tunecpfa <-
                  rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
                                      y = as.numeric(oyold) - 1, 
                                      xnew = t(C.pred), type = "posterior")
+                 rda.prob <- matrix(rda.prob, ncol = num_classes)
                  colnames(rda.prob) <- c(0, 1)
                  rda.prob <- rda.prob[, which(colnames(rda.prob) == "1")]
                  storprob[[colcount]] <- as.numeric(rda.prob)
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 storprob[[colcount]]  <- predict(rda.fit, 
-                                                  x = t(train.weights[[w]]), 
-                                                  y = as.numeric(oyold) - 1, 
-                                                  xnew = t(C.pred), 
-                                                  type = "posterior")
+                 rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
+                                     y = as.numeric(oyold) - 1, 
+                                     xnew = t(C.pred), type = "posterior")
+                 if (!is.matrix(rda.prob)) {
+                  rda.prob <- matrix(rda.prob, ncol = num_classes)
+                }
+                storprob[[colcount]] <- rda.prob
                  colcount <- colcount + 1
                }
              }
@@ -603,17 +646,24 @@ predict.tunecpfa <-
            if ('6' %in% method) {
              gbm.fit <- opt.model[[w]][[6]]
              xgdata <- xgb.DMatrix(data = C.pred)
-             num_classes <- length(unique(oyold))
+             num_classes <- length(levels(oyold))
              if (type == "response") {
                if (family == "binomial") {
                  gbm.pred <- predict(gbm.fit, xgdata)
                  storfac[, colcount] <- as.numeric(gbm.pred > threshold)       
                }
                if (family == "multinomial") {
-                 gbm.pred <- matrix(predict(gbm.fit, xgdata), 
-                                    ncol = num_classes)
+                 gbm.pred <- predict(gbm.fit, xgdata)
+                 if (!(is.matrix(gbm.pred))) {
+                   gbm.pred <- matrix(gbm.pred, ncol = num_classes, 
+                                      byrow = TRUE)
+                 }
                  storfac[, colcount] <- as.numeric((apply(gbm.pred, 1, 
                                                           which.max))) - 1
+               }
+               if (family == "gaussian") {
+                 gbm.pred <- as.numeric(predict(gbm.fit, xgdata))
+                 storfac[, colcount] <- gbm.pred * yscale + ycenter
                }
              }
              if (type == "prob") {
@@ -621,8 +671,12 @@ predict.tunecpfa <-
                  storprob[[colcount]] <- predict(gbm.fit, xgdata)
                }
                if (family == "multinomial") {
-                 storprob[[colcount]] <- matrix(predict(gbm.fit, xgdata), 
-                                                ncol = num_classes)
+                 gbm.pred <- predict(gbm.fit, xgdata)
+                 if (!(is.matrix(gbm.pred))) {
+                   gbm.pred <- matrix(gbm.pred, ncol = num_classes, 
+                                      byrow = TRUE)
+                 }
+                 storprob[[colcount]] <- matrix(gbm.pred, ncol = num_classes)
                }
              }
            } 
