@@ -108,6 +108,6 @@ print(tune.object)
 #>                by Model and Method: 
 #> 
 #> PARAFAC with 3 component(s): 
-#>   PLR:  Error = 0.1396 (0.033)
-#>   SVM:  Error = 0.1295 (0.011)
+#>   PLR:  Error = 0.1396 (0.024)
+#>   SVM:  Error = 0.1295 (0.008)
 ```
