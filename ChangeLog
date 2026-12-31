@@ -14,307 +14,156 @@ For version 1.4.0, I used Claude Code and Google Antigravity to identify bugs, d
 	- Previously package only provided classification performance measures through functions 'cpm' and 'cpm.all'
 	- Now functions 'rpm' and 'rpm.all' calculate MSE, RMSE, mean and median absolute error, R-squared, and the correlation between known and predicted values
 
-3.) Fixed bug with the order of factor levels in input 'y'
-	- Previously functions 'cpfa' and 'tunecpfa' accepted factor levels that were not in increasing order (e.g., levels of "1" and "0"), which reversed labels for some methods
-	- Now factor levels that are not in increasing order produce an error that explains how to reorder them
-
-4.) Fixed bug in k-fold cross-validation when a fold contains a single observation
-	- Previously methods SVM, RF, and RDA produced an error, while methods NN and GBM calculated an incorrect cross-validation error
-	- Now folds with a single observation work correctly for all methods
-
-5.) Fixed bug in parallel computing when the number of cores is unknown
-	- Previously, when parallel = TRUE, functions 'cpfa', 'tunecpfa', 'plotcpfa', and 'pficpfa' stopped with an unclear error if function 'detectCores' could not determine the number of cores (i.e., returned NA)
-	- Now one core is used in this case
-
-6.) Modified method GBM to use a single thread
-	- Previously package 'xgboost' used all available cores on systems where it supports multiple threads, even when parallel = FALSE
-	- Now method GBM uses one thread, such that computing is only parallel when parallel = TRUE
-	- This requires package 'xgboost' version 1.5.0.2 or later
-
-7.) Fixed bug in internal function 'kcv.plr'
-	- Previously, when nfolds = 2, user-supplied lambda values that were in increasing order resulted in the wrong lambda value being selected
-	- Now the order of user-supplied lambda values does not affect results
-
-8.) Fixed bugs in function 'cpm'
-	- Previously, when only one of inputs 'x' and 'y' was a factor and input 'level' was not provided, the confusion matrix and performance measures were incorrect unless labels were 1, 2, 3, etc.
-	- Previously, labels in 'x' or 'y' that were not in input 'level' were dropped without a warning
-	- Now, when only one input is a factor, factor levels that are numbers are matched to the labels of the other input; if levels are not numbers, or if they do not match labels that begin at 0, the factor is converted to integers beginning at 0
-	- Now labels that are not in 'level' produce an error
-
-9.) Fixed bug in function 'plotcpfa'
-	- Previously, for model = "pca" with a 3-way or 4-way array, supplying cmode = 2 resulted in plots of component scores instead of loadings
-	- Now 'cmode' is ignored in this case because the array was already unfolded by function 'cpfa'
-
-10.) Fixed errors that occurred for valid input
-	- Previously the following produced an error: (1) input 'z' with column names for method RF; (2) function 'pficpfa' when argument 'family' was abbreviated or not provided in function 'cpfa'; (3) a test set with a single observation; (4) argument 'foldid' in function 'tunecpfa' when 'cmode' was not the last mode; (5) a user-supplied cluster 'cl' without package 'multiway' loaded; (6) factors in input 'x' of function 'cpm.all'; (7) function 'plotcpfa' when type.out = "measures" was used in function 'cpfa'; (8) nclass = NULL in function 'simcpfa'; (9) duplicate values in arguments 'method' or 'nfac' of function 'cpfa'; (10) plot.out = TRUE in function 'cpfa' when a measure in 'plot.measures' was undefined for all train-test splits; (11) method GBM when a class other than the last class had no observations in the training set; and (12) an array 'x' in which a mode had a single level, for models Parafac and Parafac2
-	- Now these do not produce an error; for (10), no box plot is created for that measure, and a warning is given
-
-11.) Fixed handling of clusters for parallel computing when an error occurs
-	- Previously clusters created by package functions were not stopped after an error, and later use of '%dopar%' in the same session could fail
-	- Now clusters created by package functions are always stopped, and sequential computing is registered afterwards
-
-12.) Improved checks of input
-	- Previously the following were not detected or produced an unclear error: (1) values in 'prior' that are not positive; (2) values in 'foldid' other than 1 through 'nfolds'; (3) a value of 'ratio' that leaves no observations for the test set; (4) a value of 'nfac' that is too large for model = "pca"; (5) a value of 0 in 'size' for method NN; (6) a class with no observations in the training set for methods PLR, SVM, RF, and RDA; and (7) use of light = TRUE in function 'cpfa' before function 'plotcpfa'
-	- Now these produce an error with an explanation
-
-13.) Added warning for model = "parafac2"
-	- Previously there was no indication that signs of the last mode's weights are arbitrary for each level of that mode when these weights are not constrained (Helwig, 2013), which can result in poor predictors
-	- Now a warning is given when weights for the last mode are not constrained to be non-negative
-
-14.) Modified default value for argument 'cmeasure' in function 'plotcpfa'
-	- Previously the default value was "acc"
-	- Now the default value is NULL, which uses "acc" for classification and "rmse" for a numeric response
-
-15.) Modified order of values for argument 'type.out' in function 'cpfa'
-	- Previously function usage listed "measures" first, although the default was "descriptives"
-	- Now function usage lists "descriptives" first, and the default has not changed
-
-16.) Modified internal function 'kcv.gbm' and methods that use its results
-	- Previously multiclass predictions relied on package 'xgboost' returning a matrix, which only newer versions of 'xgboost' do
-	- Now multiclass predictions are also reshaped correctly when a vector is returned
-
-17.) Modified help files and vignette
-	- Previously the help file for function 'predict.tunecpfa' stated that the default for argument 'threshold' was calculated from class proportions, and help files for functions 'cpfa' and 'tunecpfa' stated that 'size' could be 0 for method NN
-	- Now these help files state that the default threshold is 0.5 and that 'size' must be 1 or greater
-	- Previously some statements in the vignette did not match its results (e.g., the classifier with the highest accuracy in Example 2), and one reference was listed twice
-	- Now statements in the vignette match its results, and each reference is listed once
-	- Now help files and the vignette describe and provide examples for a numeric response
-	- Previously the help file for function 'cpm.all' described inputs 'x' and 'y' in reverse
-	- Now the help file for function 'cpm.all' describes 'x' as predicted labels and 'y' as known labels
-	- Previously all examples in help files were shown but never run (i.e., were included in \dontrun{})
-	- Now examples can be run with function 'example', and examples that need less than five seconds are run whenever the package is checked
-
-18.) Added functions 'ppm' and 'ppm.all' to calculate probability performance measures
+3.) Added functions 'ppm' and 'ppm.all' to calculate probability performance measures
 	- Previously classification performance measures were only based on predicted class labels (e.g., accuracy), which depend on a threshold
 	- Now functions 'ppm' and 'ppm.all' calculate area under the receiver operating characteristic curve, average precision, logarithmic loss, Brier score, and expected calibration error from predicted class probabilities
 	- Now function 'ppm.all' accepts output from function 'predict.tunecpfa' or from function 'cpfa'; for the latter, the same train-test splits are used
-	- Functions 'cpfa', 'plotcpfa', and 'pficpfa' still use performance measures that are based on predicted class labels
 
-19.) Added function 'enscpfa' to combine methods into ensembles
+4.) Added function 'enscpfa' to combine methods into ensembles
 	- Previously each classification or regression method was only used separately
 	- Now function 'enscpfa' averages predicted class probabilities, or predicted values for a numeric response, across methods and across numbers of components
 	- Now weights for each method can be equal, estimated by stacking, or provided by the user
-	- Methods RF and RDA are not included in ensembles for classification because both ignore input 'prior' and use uniform priors, while other methods use inverse probability weights based on 'prior'; they are ignored with a warning; for a numeric response, method RF can be included
+	- For classification, methods RF and RDA are ignored with a warning because both ignore input 'prior'
 	- Now output from function 'cpfa' includes 'priorweights', which is needed to estimate weights by stacking
 
-20.) Fixed bug when function 'parafac' or 'parafac2' ends abnormally due to constraints
-	- Previously functions 'cpfa', 'tunecpfa', and 'plotcpfa' ignored a convergence flag of 2, which can occur when a constraint (e.g., a non-negative constraint) causes all weights of a component to become zero; estimation ends early in this case, and classification performance was often near chance without a warning
-	- Previously a component with weights that were all zero could also produce an error, or extremely large weights for new data
-	- Now a warning is given that suggests fewer components, different constraints, or a larger value for 'nstart'; output from functions 'cpfa' and 'tunecpfa' includes convergence flags in 'cflag'; and scaled weights are 0 for a component without variance
+5.) Added warnings for settings that can produce poor or misleading results
+	- Previously there was no indication that (1) for model = "parafac2", signs of the last mode's weights are arbitrary for each level of that mode when these weights are not constrained (Helwig, 2013); (2) function 'parafac' or 'parafac2' ended abnormally due to constraints (i.e., a convergence flag of 2), which often resulted in performance near chance; and (3) methods RF and RDA ignore input 'prior' and use uniform priors, while methods PLR, SVM, NN, and GBM use inverse probability weights based on 'prior'
+	- Now a warning is given in each case; for (3), it is given when RF or RDA is used with any other method for classification
+	- Now output from functions 'cpfa' and 'tunecpfa' includes convergence flags in 'cflag', and scaled weights are 0 for a component without variance
 
-21.) Fixed bugs in predicting component weights for new data
-	- Previously constraints for the classification mode that involve all observations at once (e.g., orthogonality) were also applied to new data, which resulted in weights on the wrong scale that depended on which observations were predicted together; this affected functions 'predict.tunecpfa' and 'cpfa'
-	- Previously, for model = "parafac2" with one or a few new observations, estimation could end after a single iteration, which resulted in incorrect weights
-	- Previously, for model = "parafac2", weights stored in 'predweights' by function 'cpfa' could differ from the weights that were used to predict the test set, because weights were estimated twice with different random starts
-	- Now only a non-negative constraint is applied to new data, estimation does not end early, and weights for the test set are estimated once, stored, and used for all predictions
-
-22.) Fixed bug with random numbers in parallel computing
-	- Previously, when parallel = TRUE and 'nfac' contained two or more values, component models and cross-validation errors could differ between runs with the same seed
-	- Now results are the same when the same seed and the same number of cores are used
-
-23.) Improved additional checks of input
-	- Previously the following produced an unclear error: (1) two values for argument 'model'; (2) one invalid value in argument 'type.out', which was only detected at the end of function 'cpfa'; (3) more than one value for argument 'threshold'; (4) text for tuning parameters or for argument 'nshuffles'; and (5) NA for arguments that must be TRUE or FALSE
-	- Now these produce an error with an explanation
-	- Previously internal functions 'kcv.plr', 'kcv.svm', 'kcv.rf', 'kcv.nn', 'kcv.rda', and 'kcv.gbm' could not be used with their default arguments
-	- Now default arguments work
-	- Previously, for function 'simcpfa' with a binomial distribution, a value of 'size' that was a whole number except for rounding error (e.g., 0.1 * 3 * 10) resulted in only missing values
-	- Now this value is rounded
-
-24.) Added unit tests for all functions
-	- Previously the package did not include tests
-	- Now folder 'tests' contains tests for package 'testthat', which is now a suggested package along with package 'CMLS'
-
-25.) Added warning for methods with mismatched cost settings
-	- Previously functions 'cpfa' and 'tunecpfa' gave no indication, outside of help files, that methods RF and RDA ignore input 'prior' and use uniform priors, while methods PLR, SVM, NN, and GBM use inverse probability weights based on 'prior'
-	- Now, for classification, functions 'cpfa' and 'tunecpfa' give a warning when RF or RDA is used with any other method, because performance measures should not be compared as if all methods share the same cost settings
-	- Now function 'plotcpfa' gives the same warning when 'nfac' contained two or more values, because it selects the best number of components across all methods
-	- Now Example 2 of the vignette uses method GBM instead of method RF, because RF was used with PLR
-
-26.) Modified method SVM so that class probabilities and class labels follow input 'prior'
-	- Previously class probabilities from package 'e1071' were used directly, which are scaled to observed class proportions; because class labels are based on these probabilities, input 'prior' had little effect on labels predicted by SVM, and small classes were predicted less often than by other methods
+6.) Modified method SVM so that class probabilities and class labels follow input 'prior', and fixed bug in selecting tuning parameters
+	- Previously class probabilities from package 'e1071' were scaled to observed class proportions, such that input 'prior' had little effect on labels predicted by SVM, and small classes were predicted less often than by other methods
 	- Now these probabilities are multiplied by inverse probability weights based on 'prior' and are then rescaled to sum to one, such that SVM uses 'prior' in the same way as PLR, NN, and GBM
+	- Previously tuning parameters could be selected for which class probabilities from package 'e1071' were reversed (e.g., for small values of gamma), such that most predicted class labels could be incorrect
+	- Now such tuning parameters are skipped, unless this occurs for all tuning parameters
 	- Results for SVM differ from those of earlier versions when classes are not of equal size or when 'prior' is provided; for objects created by function 'tunecpfa' in an earlier version, this includes predictions from function 'predict.tunecpfa'
 
-27.) Fixed bug in selecting tuning parameters for method SVM
-	- Previously tuning parameters could be selected for which class probabilities from package 'e1071' were reversed (e.g., for small values of gamma), such that most predicted class labels could be incorrect although the cross-validation error was small
-	- Now tuning parameters are skipped when class probabilities contradict the class labels from package 'e1071', unless this occurs for all tuning parameters
+7.) Reduced time needed by method SVM for classification
+	- Previously class probabilities were estimated in each fold of k-fold cross-validation, although only class labels are needed there
+	- Now class probabilities are only estimated for the model that is fit to all training data
+	- Because fewer random numbers are used, results for the same seed can differ from those of earlier versions, including results for methods RF, NN, and GBM
 
-28.) Modified selection of tuning parameters and cross-validation error for method PLR
+8.) Modified selection of tuning parameters and cross-validation error for method PLR
 	- Previously alpha and lambda were selected by misclassification error, which tended to select large penalties and resulted in class probabilities that were too similar across classes
-	- Now alpha and lambda are selected by deviance for classification; for a numeric response, alpha and lambda are selected by mean squared error.
+	- Now alpha and lambda are selected by deviance for classification and by mean squared error for a numeric response
 	- Previously, when 'nfolds' was three or greater, the cross-validation error for PLR was weighted by class, unlike the error for other methods
 	- Now the cross-validation error for PLR is not weighted by class
 	- For classification, results for PLR differ from those of earlier versions
 
-29.) Fixed bugs in internal function 'kcv.plr' when nfolds = 2
-	- Previously, when lambda values were supplied by the user, coefficients were interpolated from a model that was fit with other lambda values
-	- Previously an error occurred when a model could not be fit to one of the two folds for all lambda values
-	- Previously input 'offset' was ignored; functions 'cpfa' and 'tunecpfa' do not use this input
-	- Now the model is fit with user-supplied lambda values, input 'offset' is used, and the error does not occur
+9.) Modified method GBM to use a single thread, and fixed bugs in its tuning and multiclass predictions
+	- Previously package 'xgboost' used all available cores on systems where it supports multiple threads, even when parallel = FALSE
+	- Now method GBM uses one thread, which requires package 'xgboost' version 1.5.0.2 or later
+	- Previously results depended on the order of the values in 'subsample' and 'nrounds', and multiclass predictions relied on 'xgboost' returning a matrix, which only newer versions do
+	- Now values of all tuning parameters are sorted, and multiclass predictions are also correct when a vector is returned
 
-30.) Fixed input checks in functions 'cpm' and 'cpm.all'
-	- Previously function 'cpm' accepted a missing value in input 'level', accepted input without any values when 'level' was supplied, and gave an unclear error for a missing value in input 'prior'
-	- Previously function 'cpm.all' gave an unclear error for input 'x' without columns, with repeated column names, or with columns that are not of class 'numeric', 'factor', or 'integer'
-	- Now these inputs produce an error that explains the problem
+10.) Fixed bugs in predicting component weights for new data
+	- Previously constraints for the classification mode that involve all observations at once (e.g., orthogonality) were also applied to new data, which resulted in weights on the wrong scale; this affected functions 'predict.tunecpfa' and 'cpfa'
+	- Previously, for model = "parafac2", estimation could end after a single iteration for one or a few new observations, and weights stored in 'predweights' by function 'cpfa' could differ from the weights that were used to predict the test set
+	- Previously an error occurred when all values in input 'newdata' or in a test set were zero
+	- Now only a non-negative constraint is applied to new data, estimation does not end early, weights for the test set are estimated once, and observations that contain only zeros can be used
 
-31.) Fixed bug in function 'pficpfa' with undefined performance measures
-	- Previously, when a measure was undefined after any one of the permutations of a feature (e.g., PPV when no observation is classified as positive), importance for that measure was lost for the whole replication, such that mean and median importance were based on fewer replications
-	- Now only permutations for which a measure is undefined are left out
-	- Previously a warning stated that conditional importance could not be calculated for a model with only one feature, although marginal importance was calculated and returned; now the warning describes this
-
-32.) Fixed bugs that stopped functions with an error for valid input
-	- Previously function 'simcpfa' stopped when 'smethod' was "eigende", all values in 'corresp' were 0, and weights for the classification mode were supplied
-	- Previously function 'cpfa' stopped when 'align' was TRUE and all weights of a component were 0 in one mode
-	- Previously function 'predict.tunecpfa' stopped for a Parafac2 model when rounding error made an eigenvalue of output 'Phi' slightly negative
-	- Now these inputs work
-
-33.) Fixed bugs in functions for k-fold cross-validation (e.g., 'kcv.plr') when called directly
-	- Previously these functions could return an incorrect error, or stop, when input 'y' was not a factor with levels of 0, 1, 2, etc.; functions 'cpfa' and 'tunecpfa' were not affected
-	- Previously these functions could stop when 'parallel' or 'nfolds' was NULL, and function 'kcv.rf' stopped when 'xtest' was supplied
-	- Now any class labels can be used, and these inputs work
-
-34.) Fixed input checks in functions 'cpfa', 'tunecpfa', 'predict.tunecpfa', 'plotcpfa', 'simcpfa', 'distdraw', 'cpm', and 'cpm.all'
-	- Previously missing, infinite, or empty values, and more than one value where only one is allowed, produced unclear errors for many arguments
-	- Previously function 'cpm' accepted values for 'fbeta' that are not greater than zero or not finite
-	- Previously repeated values in argument 'type.out' of function 'cpfa' (e.g., c("measures", "measures")) returned descriptive statistics
-	- Now invalid values produce an error that explains the problem, and repeated values in 'type.out' are used once
-
-35.) Fixed errors in help files and vignette
-	- Previously several help files did not match the code (e.g., help file for function 'cpfa' stated that 'cmode' must be the last mode for PCA, and did not list outputs 'measure' and 'descriptive')
-	- Previously help files for functions 'cpfa' and 'tunecpfa' stated that the user sets alpha for method PLR, although both alpha and lambda are selected by k-fold cross-validation
-	- Previously the help file for function 'cpm' stated that all measures are averaged over classes for multiclass classification, although this is not the case for error, accuracy, and F-score
-	- Previously the help file for function 'simcpfa' did not describe how labels are simulated when 'smethod' is "eigende" and weights for the classification mode are supplied
-	- Previously the vignette contained inline examples without quotes, references that were not cited, and references that were not in alphabetical order
-	- Now these errors are corrected
-	- Now the author name is written in the same way in all help files, the vignette, and the citation
-
-36.) Fixed bugs in function 'simcpfa'
-	- Previously simulated class labels could leave out a class when there were three or more classes, such that functions 'cpfa' and 'tunecpfa' stopped with an error for these labels
-	- Now labels include each class; if 'smethod' is "eigende" and values in 'props' are too small for this, an error explains the problem
-	- Previously missing and infinite values in 'Amat' and 'Emat' were accepted for models Parafac and PCA, and resulted in data with such values
-	- Previously, for model Parafac2, matrices in 'Amat' with fewer rows than 'nfac' were accepted when 'pf2num' was not provided
-	- Now these produce an error that explains the problem
-	- Previously, for argument 'technical', whole numbers with rounding error were not rounded for the negative binomial and hypergeometric distributions, and logical values were accepted as numbers
-	- Now these numbers are rounded, and logical values produce an error
-
-37.) Reduced time needed by method SVM for classification
-	- Previously package 'e1071' estimated class probabilities in each fold of k-fold cross-validation, although only class labels are needed there
-	- Now class probabilities are only estimated for the model that is fit to all training data
-	- For the same component weights, cross-validation errors and selected tuning parameters of SVM do not change; however, fewer random numbers are used, such that, for the same seed, class probabilities from SVM and all results that are based on later random numbers (e.g., results from RF, NN, and GBM, and component models for further values in 'nfac') can differ from those of earlier versions
-
-38.) Fixed input checks in functions 'cpfa', 'tunecpfa', and 'predict.tunecpfa'
-	- Previously a value of 'pcarot' that is not valid (e.g., "varmax") resulted in unrotated loadings without a warning
-	- Previously negative values of 'decay' were accepted for method NN, and negative values or a single value of 'lambda' for method PLR produced an error from package 'glmnet' only after component models were fit
-	- Previously a list in 'x' or 'newdata' without elements, or with both matrices and arrays, and input 'method' without values in function 'predict.tunecpfa', produced unclear errors
-	- Now these produce an error that explains the problem
-	- Previously input 'foldid' had to be of class integer; now whole numbers of class numeric are also accepted
-
-39.) Fixed handling of plots in function 'plotcpfa'
-	- Previously the layout of plots in the current graphics device (i.e., 'mfrow') was changed and not restored
-	- Previously input 'cmode' was ignored without a warning for model Parafac2, and also for model PCA when it was 1 or 2 and input 'x' was an array
-	- Now the layout is restored, and a warning is given when 'cmode' is ignored
-
-40.) Modified output of functions 'cpfa' and 'tunecpfa' for weights that a model does not have
-	- Previously output 'Phi' from function 'tunecpfa' was a list with empty elements for model Parafac, although the help file stated that it is NULL
-	- Previously lists in output 'train.weights' from function 'cpfa' could have one element instead of one element for each replication
-	- Now 'Phi' is NULL for model Parafac, and each list in 'train.weights' has one element for each replication, which is NULL if the model does not have these weights
-
-41.) Fixed bug in function 'predict.tunecpfa' with columns of new data in a different order
-	- Previously columns of 'newdata' for model PCA, and columns of 'newdata.z', were used by position even if their names showed a different order than in the original data, such that predictions were incorrect without a warning
+11.) Fixed bugs in function 'predict.tunecpfa'
+	- Previously columns of 'newdata' for model PCA, and columns of 'newdata.z', were used by position even if their names showed a different order than in the original data
 	- Now columns are matched by name if they have the same names as in the original data, and by position otherwise
+	- Previously, for model = "pca", input 'newdata' was accepted when its dimensions did not match those of input 'x' in function 'tunecpfa', and it was not transposed for a two-way matrix with cmode = 2
+	- Now an error occurs when dimensions do not match, input 'newdata' is transposed, and output from function 'tunecpfa' includes 'origdim', the original dimensions of input 'x'
+	- Previously class probabilities from method RDA, and from method PLR with three or more classes, were NaN for very large class scores (i.e., above about 709); this also affected functions 'cpfa' and 'pficpfa'
+	- Previously, for multiclass classification and type = "prob", columns for method SVM were not in the order of the factor levels, and output for method RDA with a single new observation was a vector
+	- Now these probabilities are calculated correctly, columns are in the order of the factor levels, and output is a matrix for all methods
 
-42.) Fixed bug in functions 'cpfa' and 'tunecpfa' with folds that leave out a rare class
-	- Previously random fold IDs could leave too few observations of a rare class to fit a model, such that methods PLR, SVM, RF, and RDA stopped with an unclear error for some seeds
-	- Now the observations of each class are spread across folds if this happens; otherwise, fold IDs for a given seed are the same as before
-	- Now an error explains the problem if a class has too few observations for any fold IDs, or if input 'foldid' leaves too few observations of a class
-
-43.) Fixed bug in functions 'cpfa' and 'tunecpfa' with ordered factors
+12.) Fixed bugs with class labels in functions 'cpfa' and 'tunecpfa'
+	- Previously factor levels that were not in increasing order (e.g., levels of "1" and "0") were accepted, which reversed labels for some methods
+	- Now these factor levels produce an error that explains how to reorder them
 	- Previously methods SVM and RF stopped with an error when input 'y' was an ordered factor
 	- Now an ordered factor gives the same results as any other factor with the same levels
 
-44.) Fixed bug in function 'cpm' with classes that have a weight of zero
-	- Previously averages over classes were NaN if a class with a value of 0 in input 'prior' had no observations or was never predicted
-	- Now a class with a value of 0 in input 'prior' is left out of averages over classes
-
-45.) Fixed input checks in functions 'cpfa', 'tunecpfa', 'predict.tunecpfa', and 'pficpfa'
-	- Previously character values in 'x', 'z', 'newdata', or 'newdata.z', and an array without observations in 'newdata', produced unclear errors
-	- Previously, for model PCA, input 'newdata' with fewer modes than the original data produced an unclear error or an error about input 'cmode'
-	- Previously, for model PCA, input 'newdata' without observations produced an unclear error, or output without rows and a warning
-	- Now these produce an error that explains the problem
-	- Previously, for model PCA, the error in function 'pficpfa' asked for input 'align' to be TRUE; now it states that the function can only be used for Parafac or Parafac2
-
-46.) Fixed bug in functions 'predict.tunecpfa', 'cpfa', and 'pficpfa' with class scores that are very large
-	- Previously class probabilities from method RDA, and from method PLR with three or more classes, were NaN if the score of a class was above about 709, such that predicted labels were incorrect or missing without a warning, or function 'cpfa' stopped with an unclear error; this can happen for observations with extreme values or, with values of 'rda.alpha' close to 1, for classes that are very far apart
-	- Now these probabilities are calculated correctly, and the predicted label is the class with the largest score
-	- All other class probabilities and labels do not change
-
-47.) Modified code and package files to follow recommendations for R packages
-	- Previously the code used 'F' instead of 'FALSE', and 'length' instead of 'length.out' in function 'seq'
-	- Previously two operators from package 'foreach', two functions from package 'graphics', and one function from package 'grDevices' were imported but not used, and standard packages of R (e.g., 'stats') were imported but not listed in file 'DESCRIPTION'
-	- Now names are written in full, only operators and functions that are used are imported, and all imported packages are listed
-
-48.) Fixed bug in function 'pficpfa' when a test set does not contain all classes
-	- Previously function 'pficpfa' did not provide all class levels to function 'cpm', which produced an error or incorrect performance measures
-	- Now function 'pficpfa' provides all class levels
-
-49.) Fixed bugs in function 'predict.tunecpfa'
-	- Previously, for method SVM with multiclass classification and type = "prob", columns of the output were not in the order of the factor levels
-	- Previously, for model = "pca" with a two-way matrix and cmode = 2, input 'newdata' was not transposed, which produced an error or incorrect predictions
-	- Previously, for method RDA with multiclass classification and type = "prob", output for a single new observation was a vector instead of a matrix
-	- Now columns are in the order of the factor levels, input 'newdata' is transposed, and output is a matrix for all methods
-
-50.) Fixed bug in function 'simcpfa' when smethod = "eigende"
-	- Previously, when rounding error made the sum of values in argument 'props' slightly less than one (e.g., for 0.7, 0.2, and 0.1), the class label of one observation was missing
-	- Previously, when the sum was slightly more than one, an error occurred
-	- Now rounding error in the sum of values in argument 'props' is ignored
-
-51.) Fixed bug in function 'cpm' for the F-score
-	- Previously the F-score was NaN when both TPR and PPV were 0. Because functions 'cpfa' and 'pficpfa' ignore NaN when averaging, average F-scores were too high
-	- Now the F-score is 0 when both TPR and PPV are 0
-
-52.) Fixed bug in function 'cpfa' when align = TRUE
-	- Previously, when the order of components changed, attributes 'scaled:center' and 'scaled:scale' of classification mode weights kept the original order
-	- Now these attributes have the same order as components
-
-53.) Fixed bug in function 'cpfa' for the size of training sets
-	- Previously, due to rounding error, training sets had one observation too many for some values of argument 'ratio' (e.g., 56 observations instead of 55 for 100 observations and ratio = 0.55)
+13.) Fixed bugs in k-fold cross-validation and train-test splits
+	- Previously, when a fold contained a single observation, methods SVM, RF, and RDA produced an error, while methods NN and GBM calculated an incorrect cross-validation error
+	- Now folds with a single observation work correctly for all methods
+	- Previously random fold IDs could leave too few observations of a rare class, such that methods PLR, SVM, RF, and RDA stopped for some seeds
+	- Now the observations of each class are spread across folds if this happens; otherwise, fold IDs for a given seed are the same as before
+	- Previously, for classification, computations for method RF did not end when all features were constant for the observations used in at least one fold
+	- Now an error occurs in this case
+	- Previously, due to rounding error, training sets in function 'cpfa' had one observation too many for some values of argument 'ratio' (e.g., 56 observations instead of 55 for 100 observations and ratio = 0.55)
 	- Now rounding error is ignored
 
-54.) Fixed bug in function 'pficpfa' when type = "conditional" and conditional.model = "ridge"
-	- Previously an error occurred when values of a feature were very large
+14.) Fixed bugs in method PLR when nfolds = 2
+	- Previously user-supplied lambda values in increasing order resulted in the wrong lambda value being selected, and coefficients were interpolated from a model that was fit with other lambda values
+	- Previously an error occurred when a model could not be fit to one of the two folds for all lambda values
+	- Now the model is fit with user-supplied lambda values in any order, and the error does not occur
+
+15.) Fixed bugs in parallel computing
+	- Previously functions stopped with an unclear error if function 'detectCores' could not determine the number of cores (i.e., returned NA), and clusters created by package functions were not stopped after an error
+	- Now one core is used when the number of cores is unknown, clusters created by package functions are always stopped, and sequential computing is registered afterwards
+	- Previously, when 'nfac' contained two or more values, component models and cross-validation errors could differ between runs with the same seed
+	- Now results are the same when the same seed and the same number of cores are used
+
+16.) Fixed bugs in function 'cpfa' when align = TRUE
+	- Previously, when the order of components changed, attributes 'scaled:center' and 'scaled:scale' of classification mode weights kept the original order, and an error occurred when all weights of a component were 0 in one mode
+	- Now these attributes have the same order as components, and the error does not occur
+
+17.) Fixed bugs in functions 'cpm' and 'cpm.all'
+	- Previously, when only one of inputs 'x' and 'y' was a factor and input 'level' was not provided, the confusion matrix and performance measures were incorrect unless labels were 1, 2, 3, etc.
+	- Now factor levels that are numbers are matched to the labels of the other input; if levels are not numbers, or if they do not match labels that begin at 0, the factor is converted to integers beginning at 0
+	- Previously the F-score was NaN when both TPR and PPV were 0. Because functions 'cpfa' and 'pficpfa' ignore NaN when averaging, average F-scores were too high
+	- Now the F-score is 0 when both TPR and PPV are 0
+	- Previously averages over classes were NaN if a class with a value of 0 in input 'prior' had no observations or was never predicted
+	- Now this class is left out of averages over classes
+	- Previously labels that were not in input 'level' were dropped without a warning, and infinite values were used as an additional class
+	- Now both produce an error
+
+18.) Fixed bugs in function 'pficpfa'
+	- Previously, when a measure was undefined after any one of the permutations of a feature (e.g., PPV when no observation is classified as positive), importance for that measure was lost for the whole replication
+	- Now only permutations for which a measure is undefined are left out
+	- Previously a test set that did not contain all classes produced an error or incorrect performance measures
+	- Now all class levels are provided to function 'cpm'
+	- Previously, when type = "conditional" and conditional.model = "ridge", an error occurred when values of a feature were very large
 	- Now the same ridge regression is calculated with a more stable method
 
-55.) Fixed bug in function 'predict.tunecpfa' when model = "pca"
-	- Previously input 'newdata' was accepted when its number of modes or its dimensions differed from those of input 'x' in function 'tunecpfa', as long as the number of variables was the same. For example, a matrix was accepted when input 'x' was a three-way array, which could produce incorrect predictions without a warning
-	- Now an error occurs in this case. Output from function 'tunecpfa' contains a new element, 'origdim', with the original dimensions of input 'x'
+19.) Fixed bugs in function 'plotcpfa', and modified default value for argument 'cmeasure'
+	- Previously, for model = "pca" with a 3-way or 4-way array, supplying cmode = 2 resulted in plots of component scores instead of loadings
+	- Now 'cmode' is ignored with a warning in this case, and also for model = "parafac2"
+	- Previously the layout of plots in the current graphics device (i.e., 'mfrow') was changed and not restored
+	- Now the layout is restored
+	- Previously the default value for argument 'cmeasure' was "acc"
+	- Now the default value is NULL, which uses "acc" for classification and "rmse" for a numeric response
 
-56.) Fixed bug in function 'tunecpfa' for tuning parameters of method GBM
-	- Previously results depended on the order of the values in 'subsample' and 'nrounds', because only values of the other tuning parameters were sorted
-	- Now values of all tuning parameters are sorted
+20.) Fixed bugs in function 'simcpfa'
+	- Previously simulated class labels could leave out a class when there were three or more classes
+	- Now labels include each class; if 'smethod' is "eigende" and values in 'props' are too small for this, an error explains the problem
+	- Previously rounding error in the sum of values in argument 'props' could result in a missing class label or an error when 'smethod' was "eigende", and whole numbers with rounding error in argument 'technical' (e.g., 0.1 * 3 * 10) could result in missing values
+	- Now rounding error in 'props' is ignored, and whole numbers with rounding error in 'technical' are rounded
+	- Previously an error occurred when 'smethod' was "eigende", all values in 'corresp' were 0, and weights for the classification mode were supplied
+	- Now these inputs work
 
-57.) Fixed bug in function 'tunecpfa' for method RF
-	- Previously, for classification, computations did not end when all features were constant for the observations used to train RF in at least one fold
-	- Now an error occurs in this case
+21.) Fixed errors that occurred for valid input
+	- Previously the following produced an error: (1) input 'z' with column names for method RF; (2) function 'pficpfa' when argument 'family' was abbreviated or not provided in function 'cpfa'; (3) a test set with a single observation; (4) argument 'foldid' in function 'tunecpfa' when 'cmode' was not the last mode; (5) a user-supplied cluster 'cl' without package 'multiway' loaded; (6) factors in input 'x' of function 'cpm.all'; (7) function 'plotcpfa' when type.out = "measures" was used in function 'cpfa'; (8) nclass = NULL in function 'simcpfa'; (9) duplicate values in arguments 'method' or 'nfac' of function 'cpfa'; (10) plot.out = TRUE in function 'cpfa' when a measure in 'plot.measures' was undefined for all train-test splits; (11) method GBM when a class other than the last class had no observations in the training set; (12) an array 'x' in which a mode had a single level, for models Parafac and Parafac2; and (13) function 'predict.tunecpfa' for model Parafac2 when rounding error made an eigenvalue of output 'Phi' slightly negative
+	- Now these do not produce an error; for (10), no box plot is created for that measure, and a warning is given
 
-58.) Fixed input checks in functions 'cpfa', 'tunecpfa', and 'predict.tunecpfa'
-	- Previously complex numbers were not detected. Depending on the model and method, imaginary parts were discarded with only a warning from R (SVM, RF, and NN), or an unclear error occurred
-	- Previously an unclear error occurred when a mode of input 'x' had no levels, or when all values in input 'x' were the same
-	- Now a clear error occurs in each of these cases
-	- Previously, when model = "pca" and when the last mode of an array did not match input 'y', the error did not mention input 'cmode'; now it does
+22.) Improved checks of input in package functions
+	- Previously many invalid inputs produced an unclear error, such as missing, infinite, or complex values, text where numbers are needed, and more than one value where only one is allowed
+	- Previously some invalid inputs were accepted without a warning, such as a value of 'pcarot' that is not valid, negative values of 'decay' for method NN, and values in 'plot.measures' that are not valid
+	- Now these produce an error that explains the problem
+	- Now input 'foldid' can also contain whole numbers of class numeric, and uppercase letters are accepted in input 'plot.measures'
 
-59.) Fixed input checks in functions 'cpfa', 'plotcpfa', 'cpm', and 'cpm.all'
-	- Previously function 'cpfa' ignored values in input 'plot.measures' that were not valid or that had uppercase letters, as long as at least one value was valid
-	- Previously function 'plotcpfa' ignored inputs 'scale.remode', 'scale.abmode', 'sign.remode', and 'sign.abmode' when only one of the two inputs that belong together was provided
-	- Previously functions 'cpm' and 'cpm.all' used infinite values as an additional class
-	- Now an error occurs in each of these cases, and uppercase letters are accepted in input 'plot.measures'
+23.) Modified output of functions 'cpfa' and 'tunecpfa' for weights that a model does not have
+	- Previously output 'Phi' from function 'tunecpfa' was a list with empty elements for model Parafac, and lists in output 'train.weights' from function 'cpfa' could have one element instead of one element for each replication
+	- Now 'Phi' is NULL for model Parafac, and each list in 'train.weights' has one element for each replication, which is NULL if the model does not have these weights
 
-60.) Fixed bug in functions 'predict.tunecpfa' and 'cpfa' when model = "parafac" or model = "parafac2"
-	- Previously an unclear error occurred when all values in input 'newdata' were zero or extremely close to zero, such as for a single observation that contained only zeros. In function 'cpfa', the same error occurred when a test set contained only such observations
-	- Now these observations are fit together with the data that were used in function 'tunecpfa'. Predictions are the same as when these observations are part of a larger set
+24.) Fixed bugs in functions for k-fold cross-validation (e.g., 'kcv.plr') when called directly
+	- Previously these functions could stop or return an incorrect error with default arguments or with class labels other than 0, 1, 2, etc., and function 'kcv.plr' ignored input 'offset' when nfolds = 2; functions 'cpfa' and 'tunecpfa' were not affected
+	- Now these inputs work
 
-61.) Fixed input check in function 'tunecpfa' when model = "parafac" or model = "parafac2"
-	- Previously an unclear error occurred when all values in input 'x' were extremely close to zero (e.g., when typical values were about 1e-12)
-	- Now a clear error occurs, which suggests multiplying input 'x' by a constant
+25.) Modified help files and vignette
+	- Previously some statements did not match the code or results (e.g., the default for argument 'threshold' of function 'predict.tunecpfa', and inputs 'x' and 'y' of function 'cpm.all', which were described in reverse)
+	- Now these statements are corrected, and help files and the vignette describe and provide examples for a numeric response
+	- Previously all examples in help files were shown but never run (i.e., were included in \dontrun{})
+	- Now examples can be run with function 'example'
+	- Now Example 2 of the vignette uses method GBM instead of method RF, because RF was used with PLR
+
+26.) Added unit tests for all functions
+	- Previously the package did not include tests
+	- Now folder 'tests' contains tests for package 'testthat', which is now a suggested package along with package 'CMLS'
 
 ----------------
 
