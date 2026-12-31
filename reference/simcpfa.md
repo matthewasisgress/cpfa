@@ -1,12 +1,12 @@
 # Simulate Data for Classification with Parallel Factor Analysis
 
 Simulates a two-way matrix, three-way array, or four-way array; and
-simulates a set of class labels that are related to the simulated matrix
-or array through one mode of that matrix or array. Data matrix or array
-is simulated using one of the following component models without
-constraints: Parafac, Parafac2, or PCA. Weights for mode weight matrices
-can be drawn from 12 common probability distributions. Alternatively,
-custom weights can be provided for any mode.
+simulates a set of class labels, or a numeric response, related to the
+simulated matrix or array through one mode of that matrix or array. Data
+matrix or array is simulated using one of the following component models
+without constraints: Parafac, Parafac2, or PCA. Weights for mode weight
+matrices can be drawn from 12 common probability distributions.
+Alternatively, custom weights can be provided for any mode.
 
 ## Usage
 
@@ -15,16 +15,16 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
         smethod = "logistic", nreps = 100, onreps = 10, props = NULL,
         corresp = NULL, meanpred = NULL, modes = 3, corrpred = NULL, 
         pf2num = NULL, Amat = NULL, Bmat = NULL, Cmat = NULL, Dmat = NULL, 
-        Gmat = NULL, Emat = NULL, technical = list())
+        Gmat = NULL, Emat = NULL, technical = list(), family = NULL)
 ```
 
 ## Arguments
 
 - arraydim:
 
-  Numeric vector containing the number of dimensions for each mode of
-  the simulated data matrix or array. Must contain integers greater than
-  or equal to 2. Defaults to `c(10, 100)` for `modes = 2`; to
+  Numeric vector containing the number of levels for each mode of the
+  simulated data matrix or array. Must contain integers greater than or
+  equal to 2. Defaults to `c(10, 100)` for `modes = 2`; to
   `c(10, 10, 100)` for `modes = 3`; and to `c(10, 10, 10, 100)` for
   `modes = 4`.
 
@@ -41,7 +41,7 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
 - nclass:
 
   Number of classes in simulated class labels. Must be an integer
-  greater than or equal to 2.
+  greater than or equal to 2. Ignored when `family = "gaussian"`.
 
 - smethod:
 
@@ -50,28 +50,33 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   the generalized linear model (slower). The latter uses a multivariate
   normal distribution and constructs a joint covariance matrix,
   employing an eigendecomposition and assuming class labels arise from
-  discretizing continuous latent variables (faster).
+  discretizing continuous latent variables (faster). Ignored when
+  `family = "gaussian"`.
 
 - nreps:
 
   Number of replications for simulating class labels for a given set of
-  classification mode component weights.
+  classification mode component weights. Only used when
+  `smethod = "logistic"`. Ignored when `family = "gaussian"`.
 
 - onreps:
 
   Number of replications for simulating a set of classification mode
-  component weights.
+  component weights. Only used when `smethod = "logistic"`. Ignored when
+  `family = "gaussian"`.
 
 - props:
 
   Target proportions for simulated class labels in output 'y'. Defaults
-  to equal proportions across classes.
+  to equal proportions across classes. Ignored when
+  `family = "gaussian"`.
 
 - corresp:
 
-  Numeric vector of target correlations between simulated class labels
-  and columns of the classification mode component weight matrix. Must
-  have length equal to 'nfac'. Defaults to 0.5 for all components.
+  Numeric vector of target correlations between simulated class labels,
+  or the simulated numeric response, and columns of the classification
+  mode component weight matrix. Must have length equal to 'nfac'.
+  Defaults to 0.5 for all components.
 
 - meanpred:
 
@@ -101,8 +106,10 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   When `model = 'parafac2'`, number of rows for each simulated matrix in
   the list of matrices `Amat`. Replaces the first element of input
   `arraydim` because, for the Parafac2 model, the number of rows in each
-  simulated matrix can vary. If not specified when `model = 'parafac2'`,
-  defaults to
+  simulated matrix can vary. Must contain integers that are greater than
+  or equal to 2 and to input 'nfac'. If not specified when
+  `model = 'parafac2'`, uses the number of rows of each matrix in `Amat`
+  if `Amat` is provided. Otherwise, defaults to
   `rep(c((nfac + 1), (nfac + 2), (nfac + 3)), length.out = arraydim[modes])`.
 
 - Amat:
@@ -111,11 +118,13 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   rows equal to the first element of input 'arraydim' and with number of
   columns equal to input 'nfac'. When `model = 'parafac2'`, a list with
   length equal to the last element of input 'arraydim', where each list
-  element contains a matrix with number of rows of at least 2 and with
-  number of columns equal to input 'nfac'. When provided, replaces a
-  simulated `Amat`. When `model = 'pca'`, a matrix of loadings with
-  number of rows equal to the second element of input 'arraydim' and
-  with number of columns equal to input 'nfac'.
+  element contains a matrix with number of rows greater than or equal to
+  2 and to input 'nfac', and with number of columns equal to input
+  'nfac'. In this case, numbers of rows must match input `pf2num` if
+  provided. When provided, replaces a simulated `Amat`. When
+  `model = 'pca'`, a matrix of loadings with number of rows equal to the
+  second element of input 'arraydim' and with number of columns equal to
+  input 'nfac'.
 
 - Bmat:
 
@@ -193,7 +202,7 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
       distribution from which deviates are drawn for C mode weights
       contained in `Cmat`. Defaults to standard normal distribution when
       not specified. See Details section for additional information on
-      acceptable arguments. Ignored when `modes = 3`.
+      acceptable arguments. Ignored when `modes` is 2 or 3.
 
   distG
 
@@ -209,6 +218,14 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
       deviates are drawn for error contained in `Emat`. Defaults to
       standard normal distribution when not specified. See Details
       section for additional information on acceptable arguments.
+
+- family:
+
+  Optional character value specifying type of response to simulate. Use
+  `family = "gaussian"` for a numeric response. For class labels, can be
+  `"binomial"` (when `nclass` is 2) or `"multinomial"` (when `nclass` is
+  3 or greater). Defaults to NULL, where class labels are simulated
+  based on `nclass`.
 
 ## Details
 
@@ -236,11 +253,12 @@ optimal beta coefficients from previous iterations are used to
 parameterize a normal distribution, from which new coefficients are
 drawn in subsequent iterations. Note that, if any simulation replicate
 produces a set of class labels where all labels are the same (i.e., have
-no variance), that replicate is discarded. Note also that `onreps` is
-ignored when the classification mode weight matrix (i.e., `Bmat` when
-`modes = 2`, `Cmat` when `modes = 3`, or `Dmat` when `modes = 4`) is
-provided; in this case, class labels are simulated with respect to the
-provided classification mode weight matrix.
+no variance) or where a class is missing, that replicate is discarded
+with a warning. Note also that `onreps` is ignored when the
+classification mode weight matrix (i.e., `Bmat` when `modes = 2`, `Cmat`
+when `modes = 3`, or `Dmat` when `modes = 4`) is provided; in this case,
+class labels are simulated with respect to the provided classification
+mode weight matrix.
 
 Second, depending on the chosen model (i.e., Parafac, Parafac2, or PCA)
 specified via `model`, and depending on the number of modes specified
@@ -249,12 +267,13 @@ the data matrix or array. A data matrix or array is then constructed
 using a Parafac, Parafac2, or PCA structure from these weight matrices,
 including the generated classification mode weight matrix (i.e., `Bmat`,
 `Cmat`, or `Dmat`) from the first step. Alternatively, weight matrices
-can be provided to override random generation for any weight matrix with
-the exception of the classification mode. When provided, weight matrices
-are used to form the final data matrix or array. Finally, random noise
-is added to each value in the matrix or array. The resulting output is a
-synthetic data matrix or array paired, through one mode of that matrix
-or array, with a simulated binary or multiclass response.
+can be provided to override random generation for any weight matrix,
+including for the classification mode. When provided, weight matrices
+are used to form the final data matrix or array, and they must contain
+only finite numbers. Finally, random noise is added to each value in the
+matrix or array. The resulting output is a synthetic data matrix or
+array paired, through one mode of that matrix or array, with a simulated
+binary or multiclass response.
 
 Alternatively, by selecting `smethod = "eigende"`, the function
 simulates component weights and a latent response variable
@@ -265,7 +284,31 @@ attenuation in correlation caused by discretizing the latent response.
 This continuous latent response vector is then discretized into class
 labels using quantile cuts defined by the cumulative sum of `props`.
 This method offers an efficient, non-iterative alternative that
-satisfies the target covariance structure without rejection sampling.
+satisfies the target covariance structure without rejection sampling. If
+the classification mode weight matrix is provided, no eigendecomposition
+is used. Instead, the latent response is a linear combination of the
+columns of that matrix, where values in `corresp` are the coefficients.
+Because columns are not standardized, and because correlations among
+columns are not taken into account, correlations between columns and
+class labels can differ from `corresp`. An error is returned if a class
+has no observations, which can occur when `props` contains values that
+are small relative to the number of observations.
+
+When `family = "gaussian"`, the function simulates a numeric response
+instead of class labels. Component weights for the classification mode
+and the response are drawn simultaneously from a joint multivariate
+normal distribution. The covariance structure is defined by `corrpred`
+and `corresp`, and the response has a population mean of zero and a
+population variance of one. If the classification mode weight matrix is
+provided, the response is a linear combination of the columns of that
+matrix plus normally distributed noise, where expected correlations with
+the columns are equal to `corresp`. An error is returned if the
+correlations in `corresp` are impossible given the correlations among
+component weights. Arguments `nclass`, `smethod`, `nreps`, `onreps`, and
+`props` are ignored.
+
+Arguments `smethod`, `nreps`, and `onreps` must contain valid values
+even when they are ignored.
 
 The `technical` argument controls the probability distributions used to
 simulate weights for different modes. Currently, `technical` is highly
@@ -279,8 +322,9 @@ error. There are 12 'dname' options: 'normal', 'uniform', 'gamma',
 'beta', 'binomial', 'poisson', 'exponential', 'geometric',
 'negbinomial', 'hypergeo', 'lognormal', and 'cauchy'. Additional
 arguments can be added to each inner list to parameterize the
-probability distribution being used. These arguments can be one of the
-following, for each distribution allowed:
+probability distribution being used. Each of these arguments must be a
+single number and can be one of the following, for each distribution
+allowed:
 
 For `dname = 'normal'`, allowed arguments are `mean` or `sd` (i.e.,
 function `rnorm` is called).
@@ -335,7 +379,8 @@ how to set up `technical`.
 
 - y:
 
-  Simulated class labels provided as an object of class 'factor'. When
+  Simulated class labels provided as an object of class 'factor', or
+  simulated response of class 'numeric' when `family = "gaussian"`. When
   `model = 'parafac'` or `model = 'parafac2'`, the number of labels is
   equal to the last element of `arraydim`. When `model = 'pca'`, the
   number of labels is equal to the first element of `arraydim`.
@@ -370,16 +415,17 @@ how to set up `technical`.
 
   Simulated C mode weights provided as a matrix with number of rows
   equal to the third element of `arraydim` and with number of columns
-  equal to the number of components `nfac`. If `Cmat` was supplied when
-  `modes = 4`, returns original `Cmat` instead of a simulated `Cmat`.
-  Not provided when `modes = 2`.
+  equal to the number of components `nfac`. If `Cmat` was supplied,
+  returns original `Cmat` instead of a simulated `Cmat`. Not provided
+  when `modes = 2`.
 
 - Dmat:
 
   Simulated D mode weights provided when `modes = 4`. Output is a matrix
   with number of rows equal to the fourth element of `arraydim` and with
-  number of columns equal to the number of components `nfac`. Not
-  provided when `modes = 2` or when `modes = 3`.
+  number of columns equal to the number of components `nfac`. If `Dmat`
+  was supplied, returns original `Dmat` instead of a simulated `Dmat`.
+  Not provided when `modes = 2` or when `modes = 3`.
 
 - Gmat:
 
@@ -395,10 +441,12 @@ how to set up `technical`.
   `pf2num`. When `model = 'parafac'`, `Emat` is an object of class
   'array'. When `model = 'parafac2'`, `Emat` is an object of class
   'list'. When `model = 'pca'`, `Emat` is an object of class 'matrix'.
+  If `Emat` was supplied, returns original `Emat` instead of a simulated
+  `Emat`.
 
 ## Author
 
-Matthew Asisgress \<mattgress@protonmail.ch\>
+Matthew A. Asisgress \<mattgress@protonmail.ch\>
 
 ## References
 
@@ -408,7 +456,6 @@ See help file for function `cpfa` for a list of references.
 
 ``` r
 ########## Parafac2 example with 4-way array and multiclass response ##########
-if (FALSE) { # \dontrun{
 # set seed for reproducibility
 set.seed(5)
 
@@ -426,13 +473,44 @@ data <- simcpfa(arraydim = c(10, 11, 12, 100), model = "parafac2", nfac = 3,
                 nclass = 3, nreps = 1e2, onreps = 10, corresp = rep(.6, 3), 
                 meanpred = rep(2, 3), modes = 4, corrpred = cormat,
                 technical = techlist, smethod = "eigende")
+#> Warning: Input 'pf2num' was NULL. 'pf2num' was set 
+#>  
+#>                   to 'rep(c(nfac + 1, nfac + 2, nfac + 3), 
+#>  
+#>                   length.out = arraydim[modes])'.
                 
 # examine correlations among columns of classification mode matrix Dmat
 cor(data$Dmat)
+#>           [,1]      [,2]      [,3]
+#> [1,] 1.0000000 0.6866855 0.6721052
+#> [2,] 0.6866855 1.0000000 0.6678037
+#> [3,] 0.6721052 0.6678037 1.0000000
 
 # examine correlations between columns of classification mode matrix Dmat and
 # simulated class labels
 yproc <- as.numeric(data$y) - 1
 cor(data$Dmat, yproc)
-} # }
+#>           [,1]
+#> [1,] 0.6056100
+#> [2,] 0.5954858
+#> [3,] 0.6421965
+
+########## Parafac example with 3-way array and numeric response ##########
+# set seed for reproducibility
+set.seed(5)
+
+# define target correlation matrix for columns of C mode weights matrix
+cormat <- matrix(c(1, .3, .3, 1), nrow = 2, ncol = 2)
+
+# simulate a three-way array connected to a numeric response
+data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
+                corresp = rep(.6, 2), modes = 3, corrpred = cormat, 
+                family = "gaussian")
+
+# examine correlations between columns of classification mode matrix Cmat and
+# simulated numeric response
+cor(data$Cmat, data$y)
+#>           [,1]
+#> [1,] 0.6585682
+#> [2,] 0.6582463
 ```

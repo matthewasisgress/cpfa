@@ -8,16 +8,16 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/matthewasisgress/cpfa/blob/v1.3.3/inst/CITATION)
+[`inst/CITATION`](https://github.com/matthewasisgress/cpfa/blob/main/inst/CITATION)
 
-Asisgress M (2026). *cpfa: Classification with Parallel Factor
-Analysis*. R package version 1.3.3,
+Asisgress MA (2026). *cpfa: Classification with Parallel Factor
+Analysis*. R package version 1.4.0,
 <https://CRAN.R-project.org/package=cpfa>.
 
     @Manual{,
       title = {cpfa: Classification with Parallel Factor Analysis},
-      author = {Matthew Asisgress},
+      author = {Matthew A. Asisgress},
       year = {2026},
-      note = {R package version 1.3.3},
+      note = {R package version 1.4.0},
       url = {https://CRAN.R-project.org/package=cpfa},
     }

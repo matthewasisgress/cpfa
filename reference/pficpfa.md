@@ -36,7 +36,9 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
   features. Then, randomly shuffles the model's residuals. Reconstructs
   a given feature as the sum of its predicted values and shuffled
   residuals. Calculates PFI using this reconstructed feature, which is a
-  conditional calculation. Defaults to `marginal`.
+  conditional calculation. If a component model has only one feature,
+  marginal PFI is calculated for this model, with a warning. Defaults to
+  `"marginal"`.
 
 - conditional.model:
 
@@ -84,8 +86,8 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
   `object` based on the values of `tccb`. For example, if
   `safealign.stat = "median"`, for each component model and for
   `safealign.threshold = 0.9`, any replications with a median `tccb`
-  value below `0.9` are removed from feature importance calculations.
-  Defaults to 0.9.
+  value of `0.9` or below are removed from feature importance
+  calculations. Defaults to 0.9.
 
 - parallel:
 
@@ -96,47 +98,63 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
 
   Cluster for parallel computing, which is used when `parallel = TRUE`.
   Note that if `parallel = TRUE` and `cl = NULL`, then the cluster is
-  defined as `makeCluster(max(1L, detectCores() - 1L))`.
+  defined as `makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))`.
 
 ## Details
 
 Function `pficpfa` measures each feature's contribution to
-classification performance via permutation feature importance (PFI). The
-function requires a `'wrapcpfa'` object from the function `cpfa` where
-argument `align = TRUE`. For each replication and component model, the
-predicted weight matrix (consisting of components first, then features
-from argument `z` in `cpfa`) contains the features. Each feature is
-permuted `nshuffles` times; the importance is the resulting change in
-each performance measure, averaged over permutations. When
-`type = "marginal"`, the feature is permuted directly, corresponding to
-the feature importance of Breiman (2001). When `type = "conditional"`, a
-conditioning model (ridge regression or random forest) predicts the
-feature from the others; and the model's residuals are permuted and
-added back to the fitted values, preserving the feature's dependence on
-other features (for more information, see Huang, 2025, and O'Gorman,
-2005). When `safealign = TRUE`, replications are screened per component
-model using the Tucker congruence coefficients in `object$tccb`:
-replications whose `safealign.stat` value does not exceed
-`safealign.threshold` are excluded. When `parallel = TRUE`, parallel
-computing is used; otherwise, sequential computing is used.
+classification or regression performance via permutation feature
+importance (PFI). The function requires a `'wrapcpfa'` object from the
+function `cpfa` where argument `align = TRUE`. As such, `pficpfa` cannot
+be used when `model` was `"pca"`, for which alignment is not
+implemented. For each replication and component model, the predicted
+weight matrix (consisting of components first, then features from
+argument `z` in `cpfa`) contains the features. Each feature is permuted
+`nshuffles` times; the importance is the resulting change in each
+performance measure, averaged over permutations for which the measure is
+defined (i.e., not NaN). The change is calculated as the measure before
+permutation minus the measure after permutation. Thus, for measures
+where higher is better (e.g., `acc` or `rsq`), an important feature has
+a positive importance. For measures where lower is better (e.g., `err`
+or `rmse`), it has a negative importance. When `type = "marginal"`, the
+feature is permuted directly, corresponding to the feature importance of
+Breiman (2001). When `type = "conditional"`, a conditioning model (ridge
+regression or random forest) predicts the feature from the others; and
+the model's residuals are permuted and added back to the fitted values,
+preserving the feature's dependence on other features (for more
+information, see Huang, 2025, and O'Gorman, 2005). When
+`safealign = TRUE`, replications are screened per component model using
+the Tucker congruence coefficients in `object$tccb`: replications whose
+`safealign.stat` value does not exceed `safealign.threshold` are
+excluded. The replication to which all others were aligned (see output
+`targetmod` in the help file for function `cpfa`) is always included if
+at least one other replication is included. When `nfac` is 1, all
+replications are included because no alignment is needed. When
+`parallel = TRUE`, parallel computing is used; otherwise, sequential
+computing is used. When function `cpfa` was used with
+`family = "gaussian"`, importance is calculated in the same way using
+regression performance measures. In this case, importance for `rmse`,
+`mae`, and `mdae` is in units of the response, while importance for
+`mse` is in squared units of the response.
 
 ## Value
 
 Returns a data frame containing the following nine variables: (1) nfac,
 a numeric indicating the number of components in the model; (2) feature,
 an integer indexing a given feature; (3) method, a character indicating
-the classification method; (4) metric, a character indicating the
-classification performance measure used for permutation feature
-importance (see help file for function `cpm` for more information); (5)
-mean, a numeric value that is the mean permutation feature importance
-among all valid replications; (6) median, a numeric value that is the
-median permutation feature importance among all valid replications; (7)
-sd, a numeric value that is the standard deviation among all permutation
-feature importance values for valid replications; (8) n, an integer
-indicating the number of replications available for calculating feature
-importance after removing replications via `safealign`; and (9) nvalid,
-an integer indicating the actual number of replications used for the
-calculation after removing any replications resulting in NaN.
+the classification or regression method; (4) metric, a character
+indicating the performance measure used for permutation feature
+importance (see help file for function `cpm`, or for function `rpm` when
+`family` was `"gaussian"`, for more information); (5) mean, a numeric
+value that is the mean permutation feature importance among all valid
+replications; (6) median, a numeric value that is the median permutation
+feature importance among all valid replications; (7) sd, a numeric value
+that is the standard deviation among all permutation feature importance
+values for valid replications; (8) n, an integer indicating the number
+of replications available for calculating feature importance after
+removing replications via `safealign`; and (9) nvalid, an integer
+indicating the actual number of replications used for the calculation
+after removing any replications resulting in NaN or NA.
 
 ## Author
 
@@ -158,7 +176,8 @@ Simulation and Computation, 34(4), 895-908.
 
 ``` r
 ########## Parafac2 example with 4-way array and multiclass response ##########
-if (FALSE) { # \dontrun{
+# \donttest{
+# this example takes longer than five seconds
 # set seed
 set.seed(5)
 
@@ -176,16 +195,21 @@ data <- simcpfa(arraydim = c(10, 11, 12, 100), model = "parafac2", nfac = 3,
                 nclass = 3, nreps = 1e2, onreps = 10, corresp = rep(.6, 3), 
                 meanpred = rep(2, 3), modes = 4, corrpred = cormat,
                 technical = techlist, smethod = "eigende")
+#> Warning: Input 'pf2num' was NULL. 'pf2num' was set 
+#>  
+#>                   to 'rep(c(nfac + 1, nfac + 2, nfac + 3), 
+#>  
+#>                   length.out = arraydim[modes])'.
 
 # initialize
-alpha <- seq(0, 1, length = 20)
+alpha <- seq(0, 1, length.out = 20)
 gamma <- c(0, 1)
 cost <- c(0.1, 5)
 ntree <- c(200, 300)
 nodesize <- c(1, 2)
 size <- c(1, 2)
 decay <- c(0, 1)
-rda.alpha <- seq(0.1, 0.9, length = 2)
+rda.alpha <- seq(0.1, 0.9, length.out = 2)
 delta <- c(0.1, 2)
 eta <- c(0.3, 0.7)
 max.depth <- c(1, 2)
@@ -213,8 +237,302 @@ output <- cpfa(x = data$X, y = data$y, model = model, nfac = 3,
                family = family, parameters = parameters, align = TRUE,
                type.out = "descriptives", seeds = NULL, plot.out = TRUE, 
                parallel = FALSE, const = const, nstart = nstart)
+#> nrep = 1  
+#> Warning: Input 'method' contains methods with 
+#> 
+#>               mismatched cost settings, because inverse probability 
+#> 
+#>               weighting from input 'prior' is not uniform across methods. 
+#> 
+#>               The following ignore 'prior' and use uniform priors: RF, RDA. The following use weights 
+#> 
+#>               based on 'prior': PLR, SVM, NN, GBM. Do 
+#> 
+#>               not compare performance measures between these two sets of 
+#> 
+#>               methods as if they share the same cost settings.
+#> nfac = 3 model = parafac2
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |=======                                                               |  10%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |=====================                                                 |  30%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |===================================                                   |  50%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |=================================================                     |  70%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |===============================================================       |  90%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 3 method = plr
+#> nfac = 3 method = svm
+#> nfac = 3 method = rf
+#> nfac = 3 method = nn
+#> nfac = 3 method = rda
+#> nfac = 3 method = gbm
+#> nrep = 2  
+#> nfac = 3 model = parafac2
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |=======                                                               |  10%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |=====================                                                 |  30%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |===================================                                   |  50%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |=================================================                     |  70%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |===============================================================       |  90%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 3 method = plr
+#> nfac = 3 method = svm
+#> nfac = 3 method = rf
+#> nfac = 3 method = nn
+#> nfac = 3 method = rda
+#> nfac = 3 method = gbm
+#> nrep = 3  
+#> nfac = 3 model = parafac2
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |=======                                                               |  10%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |=====================                                                 |  30%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |===================================                                   |  50%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |=================================================                     |  70%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |===============================================================       |  90%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 3 method = plr
+#> nfac = 3 method = svm
+#> nfac = 3 method = rf
+#> nfac = 3 method = nn
+#> nfac = 3 method = rda
+#> nfac = 3 method = gbm
+#> nrep = 4  
+#> nfac = 3 model = parafac2
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |=======                                                               |  10%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |=====================                                                 |  30%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |===================================                                   |  50%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |=================================================                     |  70%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |===============================================================       |  90%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 3 method = plr
+#> nfac = 3 method = svm
+#> nfac = 3 method = rf
+#> nfac = 3 method = nn
+#> nfac = 3 method = rda
+#> nfac = 3 method = gbm
+#> nrep = 5  
+#> nfac = 3 model = parafac2
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |=======                                                               |  10%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |=====================                                                 |  30%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |===================================                                   |  50%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |=================================================                     |  70%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |===============================================================       |  90%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 3 method = plr
+#> nfac = 3 method = svm
+#> nfac = 3 method = rf
+#> nfac = 3 method = nn
+#> nfac = 3 method = rda
+#> nfac = 3 method = gbm
+
 
 # calculate permutation feature importance for output
 pfistats <- pficpfa(output, nshuffles = 5, type = "marginal", safealign = FALSE)
-} # }
+# }
+
+########## Parafac example with 3-way array and numeric response ##########
+# set seed
+set.seed(5)
+
+# define target correlation matrix for columns of C mode weights matrix
+cormat <- matrix(c(1, .3, .3, 1), nrow = 2, ncol = 2)
+
+# simulate a three-way array connected to a numeric response
+data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
+                corresp = c(.7, .3), modes = 3, corrpred = cormat, 
+                family = "gaussian")
+
+# initialize
+alpha <- seq(0, 1, length.out = 6)
+gamma <- c(0.01, 0.1)
+cost <- c(1, 4)
+epsilon <- c(0.1, 0.3)
+method <- c("PLR", "SVM")
+parameters <- list(alpha = alpha, gamma = gamma, cost = cost, 
+                   epsilon = epsilon)
+
+# fit Parafac model and use third mode weights to tune regression methods, to 
+# predict the response, and to return performance measures pooled across 
+# multiple train-test splits
+output <- cpfa(x = data$X, y = data$y, model = "parafac", nfac = 2, 
+               nrep = 5, ratio = 0.8, nfolds = 5, method = method, 
+               family = "gaussian", parameters = parameters, align = TRUE, 
+               type.out = "descriptives", parallel = FALSE, nstart = 5)
+#> nrep = 1  
+#> nfac = 2 model = parafac
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 2 method = plr
+#> nfac = 2 method = svm
+#> nrep = 2  
+#> nfac = 2 model = parafac
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 2 method = plr
+#> nfac = 2 method = svm
+#> nrep = 3  
+#> nfac = 2 model = parafac
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 2 method = plr
+#> nfac = 2 method = svm
+#> nrep = 4  
+#> nfac = 2 model = parafac
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 2 method = plr
+#> nfac = 2 method = svm
+#> nrep = 5  
+#> nfac = 2 model = parafac
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |==============                                                        |  20%
+  |                                                                            
+  |============================                                          |  40%
+  |                                                                            
+  |==========================================                            |  60%
+  |                                                                            
+  |========================================================              |  80%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 2 method = plr
+#> nfac = 2 method = svm
+
+# calculate permutation feature importance for output
+pfistats <- pficpfa(output, nshuffles = 5, type = "marginal", safealign = FALSE)
+
+# print importance for root mean squared error
+pfistats[which(pfistats$metric == "rmse"), ]
+#>    nfac feature method metric        mean      median         sd n nvalid
+#> 3     2       1    PLR   rmse -0.02293979 -0.02217445 0.02037678 5      5
+#> 4     2       1    SVM   rmse -0.10519250 -0.04628491 0.08646301 5      5
+#> 15    2       2    PLR   rmse -0.48412167 -0.53598804 0.09671218 5      5
+#> 16    2       2    SVM   rmse -0.40505269 -0.39557754 0.06743376 5      5
 ```

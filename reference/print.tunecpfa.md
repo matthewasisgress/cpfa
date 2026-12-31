@@ -18,21 +18,23 @@ print(x, ...)
 
 - ...:
 
-  Additional print arguments.
+  Additional print arguments. Currently ignored.
 
 ## Details
 
 Prints names of the models and methods used to create the input
-'tunecpfa' model object. Prints misclassification error rates and
-estimation times in seconds.
+'tunecpfa' model object. Prints misclassification error rates, or mean
+squared errors when `family` was `"gaussian"`, and estimation times in
+seconds.
 
 ## Value
 
-Returns a summary of the 'tunecpfa' model object.
+Called to print a summary of the 'tunecpfa' model object. Returns input
+`x` invisibly.
 
 ## Author
 
-Matthew Asisgress \<mattgress@protonmail.ch\>
+Matthew A. Asisgress \<mattgress@protonmail.ch\>
 
 ## References
 
@@ -42,7 +44,6 @@ See help file for function `tunecpfa` for a list of references.
 
 ``` r
 ########## Parafac example with 3-way array and binary response ##########
-if (FALSE) { # \dontrun{
 # set seed and simulate a three-way array connected to a binary response
 set.seed(5)
 
@@ -62,7 +63,7 @@ data <- simcpfa(arraydim = c(11, 12, 100), model = "parafac", nfac = 3,
                 technical = techlist, smethod = "eigende")
 
 # initialize
-alpha <- seq(0, 1, length = 2)
+alpha <- seq(0, 1, length.out = 2)
 gamma <- c(0, 0.01)
 cost <- c(1, 2)
 method <- c("PLR", "SVM")
@@ -80,8 +81,33 @@ tune.object <- tunecpfa(x = data$X, y = data$y, model = model,
                         nfac = 3, nfolds = nfolds, method = method, 
                         family = family, parameters = parameters, 
                         parallel = FALSE, const = const, nstart = nstart)
+#> nfac = 3 model = parafac
+#> 
+  |                                                                            
+  |                                                                      |   0%
+  |                                                                            
+  |=======================                                               |  33%
+  |                                                                            
+  |===============================================                       |  67%
+  |                                                                            
+  |======================================================================| 100%
+#> nfac = 3 method = plr
+#> nfac = 3 method = svm
                          
 # print summary of output
 print(tune.object)
-} # }
+#> Component Models Fit:
+#> 3-way PARAFAC with 3 component(s) and constraint(s): orthog-uncons-uncons 
+#> 
+#> Classification Methods Tuned:
+#> PLR 
+#> SVM 
+#> 
+#> KCV Misclassification Error (est. time in seconds) 
+#>  
+#>                by Model and Method: 
+#> 
+#> PARAFAC with 3 component(s): 
+#>   PLR:  Error = 0.1396 (0.031)
+#>   SVM:  Error = 0.1295 (0.01)
 ```
