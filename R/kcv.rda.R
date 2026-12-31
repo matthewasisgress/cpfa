@@ -3,7 +3,11 @@ kcv.rda <-
            regularization = "S", genelist = FALSE, trace = FALSE, 
            parallel = FALSE) 
 {
-    kcvcheck(y = y, nfolds = nfolds, parallel = parallel, foldid = foldid)
+    folds <- kcvcheck(y = y, nfolds = nfolds, parallel = parallel, 
+                      foldid = foldid)
+    nfolds <- folds$nfolds; foldid <- folds$foldid; parallel <- folds$parallel
+    if (!(is.factor(y))) {y <- factor(y)}
+    y <- as.numeric(y) - 1
     if (is.null(prior)) {
       frac <- table(y) / length(y)
       prior <- rep(1 / length(frac), length(frac))

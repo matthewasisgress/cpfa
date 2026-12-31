@@ -46,8 +46,10 @@ plotcpfa(object, cmeasure = NULL, meanvalue = TRUE, supNum = FALSE,
   input \code{model} from function \code{cpfa} was \code{pca}, \code{cmode} must 
   be 1 or 2 when the original input \code{x} was a two-way matrix. If the 
   original input \code{x} was a three-way or four-way array, \code{cmode} is 
-  ignored because \code{x} was already unfolded by \code{cpfa}. In this case, 
-  values greater than 2 also produce a warning.
+  ignored with a warning because \code{x} was already unfolded by \code{cpfa}. 
+  Also ignored with a warning if the original input \code{model} was 
+  \code{parafac2}. If NULL, defaults to the value of \code{cmode} in input 
+  \code{object}.
 }
 \item{parallel}{
   Logical indicating if parallel computing should be implemented. Defaults to 
@@ -56,7 +58,7 @@ plotcpfa(object, cmeasure = NULL, meanvalue = TRUE, supNum = FALSE,
 \item{cl}{
   Cluster for parallel computing, which is used when \code{parallel = TRUE}. 
   Note that if \code{parallel = TRUE} and \code{cl = NULL}, then the cluster 
-  is defined as \code{makeCluster(max(1L, detectCores() - 1L))}.
+  is defined as \code{makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))}.
 }
 \item{scale.remode}{
   Character that indicates a mode to rescale. Must be one of \code{c("A", "B", 
@@ -118,6 +120,13 @@ component weights that are more positive. For three-way Parafac, plots A and B
 weights. For four-way Parafac, plots A, B, and C weights. For three-way 
 Parafac2, plots B weights. For four-way Parafac2, plots B and C weights. For
 PCA, plots loadings (i.e., A weights).
+
+For classification, RF and RDA ignore argument \code{prior} in \code{cpfa}, 
+while all other methods use it. As such, performance measures for RF or RDA do 
+not share the same cost settings as those for other methods. A warning is given 
+if \code{cpfa} used RF or RDA with any other method and used two or more 
+numbers of components, because the best number of components is then selected 
+across methods with mismatched cost settings.
 }
 \value{
 Returns one or more heatmap plots of component weights for the best component
@@ -135,8 +144,8 @@ model. Returns list of estimated component weights from the best model.
   returns NULL.
 }
 \item{Dweights}{
-  Estimated D mode weights for best Parafac or Parafac2 model. For PCA, 
-  returns NULL.
+  Estimated D mode weights for best four-way Parafac or Parafac2 model. For 
+  three-way models and for PCA, returns NULL.
 }
 }
 \note{
@@ -144,14 +153,13 @@ Applications of this function to real datasets can be explored at the following
 repository: \url{https://github.com/matthewasisgress/multiway-classification/}.
 }
 \author{
-Matthew Asisgress <mattgress@protonmail.ch>
+Matthew A. Asisgress <mattgress@protonmail.ch>
 }
 \references{
 See help file for function \code{cpfa} for a list of references.
 }
 \examples{
 ########## Parafac2 example with 4-way array and multiclass response ##########
-\dontrun{
 # set seed and simulate a four-way ragged array related to a multiclass response
 set.seed(5)
 
@@ -171,10 +179,10 @@ data <- simcpfa(arraydim = c(10, 11, 12, 100), model = "parafac2", nfac = 3,
                 technical = techlist, smethod = "eigende")
 
 # initialize
-alpha <- seq(0, 1, length = 2)
+alpha <- seq(0, 1, length.out = 2)
 gamma <- c(0, 1)
 cost <- c(0.1, 5)
-rda.alpha <- seq(0.1, 0.9, length = 2)
+rda.alpha <- seq(0.1, 0.9, length.out = 2)
 delta <- c(0.1, 2)
 method <- c("PLR", "SVM", "RDA")
 family <- "multinomial"
@@ -198,5 +206,4 @@ output <- cpfa(x = data$X, y = data$y, model = model, nfac = 3,
 
 # plot heatmap of component weights for best model based on repeated splits
 plotcpfa(output, nstart = nstart, ctol = 1e-3)
-}
 }

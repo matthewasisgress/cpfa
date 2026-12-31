@@ -45,7 +45,7 @@ distdraw <-
      hypergeo = function(n, params) do.call(rhyper, c(list(nn = n), params)),
      lognormal = function(n, params) do.call(rlnorm, c(list(n = n), params)),
      cauchy = function(n, params) do.call(rcauchy, c(list(n = n), params)))
-  if (!(dname %in% names(distfuncs))) {
+  if ((length(dname) != 1L) || (!(dname %in% names(distfuncs)))) {
     stop(sprintf("For mode '%s', input 'dname' must be the name of a \n
                  valid distribution.", modes))
   }
@@ -58,13 +58,26 @@ distdraw <-
                      negbinomial = negbinomialparams, hypergeo = hypergeoparams, 
                      lognormal = lognormalparams, cauchy = cauchyparams)
   } else {
-    if ((length(params) > 0) && (!(is.numeric(unlist(params))))) {
+    if (!(is.list(params))) {
+      stop(sprintf("For mode '%s', input 'params' must be a named list.", 
+                   modes))
+    }
+    if (!(all(vapply(params, is.numeric, logical(1))))) {
       stop(sprintf("For mode '%s', input 'params' must contain numeric \n
                     values.", modes))
     }
     if ((length(params) > 0) && (is.null(names(params)))) {
       stop(sprintf("For mode '%s', input 'params' must be a named list.", 
                    modes))
+    }
+    if (!(all(vapply(params, function(value) {
+      (length(value) == 1L) && (all(is.finite(value)))}, logical(1))))) {
+      stop(sprintf("For mode '%s', each value of input 'params' must be a \n
+                   single finite number.", modes))
+    }
+    if (anyDuplicated(tolower(names(params))) > 0L) {
+      stop(sprintf("For mode '%s', input 'params' cannot contain duplicate \n
+                   parameter names.", modes))
     }
   }
   allowedparams <- list(normal = c("mean", "sd"), uniform = c("min", "max"), 
@@ -140,6 +153,7 @@ distdraw <-
              stop(sprintf("For mode '%s', for binomial distribution, 'size' \n 
                           must be an integer.", modes))
            }
+           params$size <- round(params$size)
            if ((params$prob < 0) || (params$prob > 1)) {
              stop(sprintf("For mode '%s', for binomial distribution, 'prob' \n 
                           must be between 0 and 1, inclusive.", modes))
@@ -174,6 +188,7 @@ distdraw <-
              stop(sprintf("For mode '%s', for negative binomial distribution, \n 
                           'size' must be an integer.", modes))
            }
+           params$size <- round(params$size)
            if ((params$prob <= 0) || (params$prob > 1)) {
              stop(sprintf("For mode '%s', for negative binomial distribution, \n 
                           'prob' must be greater than 0 and less than or \n
@@ -206,6 +221,7 @@ distdraw <-
              stop(sprintf("For mode '%s', for hypergeometric distribution, \n 
                           'k' must be an integer.", modes))
            }
+           params <- lapply(params, round)
            if (params$k > (params$m + params$n)) {
              stop(sprintf("For mode '%s', for hypergeometric distribution, \n 
                           'k' cannot be greater than the sum of 'm' and \n

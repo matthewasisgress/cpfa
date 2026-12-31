@@ -9,21 +9,35 @@ cpm <-
     }
     if (any(is.na(x))) {stop("Input 'x' cannot contain missing values.")}
     if (any(is.na(y))) {stop("Input 'y' cannot contain missing values.")}
+    if (any(is.infinite(x))) {stop("Input 'x' cannot contain infinite values.")}
+    if (any(is.infinite(y))) {stop("Input 'y' cannot contain infinite values.")}
     if (length(x) != length(y)) {
       stop("Input 'x' must be same length as input 'y'.") 
     }
-    if (is.factor(x) && (!(is.factor(y)))) {x <- as.integer(x) - 1}
-    if (is.factor(y) && (!(is.factor(x)))) {y <- as.integer(y) - 1}
+    if (length(x) == 0L) {
+      stop("Inputs 'x' and 'y' must contain at least one value.")
+    }
     if (!(is.null(level))) {
-      llev <- length(level)
-      if (!(class(level) %in% c("numeric", "integer", "character"))) {
+      if (!(inherits(level, c("numeric", "integer", "character")))) {
         stop("Input 'level' must be of class 'numeric', 'integer' \n 
              or 'character'.")
       }
-      if (llev == 1) {
+      if (any(is.na(level))) {
+        stop("Input 'level' cannot contain missing values.")
+      }
+      if (length(level) < 2L) {
         stop("Input 'level' must contain two or more values when supplied.")
       }
-    } else {
+      if (anyDuplicated(level) > 0L) {
+        stop("Input 'level' cannot contain duplicate values.")
+      }
+    }
+    if (is.factor(x) && (!(is.factor(y)))) {
+      if (is.null(level)) {x <- labmatch(x, y)} else {x <- labmatch(x, level)}
+    } else if (is.factor(y) && (!(is.factor(x)))) {
+      if (is.null(level)) {y <- labmatch(y, x)} else {y <- labmatch(y, level)}
+    }
+    if (is.null(level)) {
       luni <- length(unique(c(x, y)))
       if (luni == 1L) {
         stop("Inputs 'x' and 'y' contain only one unique value. Unclear if \n
@@ -48,11 +62,12 @@ cpm <-
     }
     colnames(cm) <- rownames(cm) <- level
     if (is.null(fbeta)) {fbeta <- 1}
-    if (!(is.null(fbeta))) {
-      if ((length(fbeta) != 1) || (!(is.numeric(fbeta)))) {
-        stop("Input 'fbeta' must be a single real number when inputted and of \n
-             class numeric.")
-      }
+    if ((length(fbeta) != 1) || (!(is.numeric(fbeta)))) {
+      stop("Input 'fbeta' must be a single real number when inputted and of \n
+           class numeric.")
+    }
+    if ((!(is.finite(fbeta))) || (fbeta <= 0)) {
+      stop("Input 'fbeta' must be a finite number greater than zero.")
     }
     if (!(is.null(prior))) {
       if (!is.numeric(prior)) {
@@ -61,6 +76,9 @@ cpm <-
       if (length(prior) != llev) {
         stop("When inputted, 'prior' must contain as many values as the \n
               number of classes.")
+      }
+      if (any(is.na(prior))) {
+        stop("When inputted, 'prior' cannot contain missing values.")
       }
       if ((any(prior < 0)) || (any(prior > 1))) {
         stop("When inputted, 'prior' must only contain values between 0 \n
@@ -85,7 +103,7 @@ cpm <-
     } else {
       tpr.sum <- ppv.sum <- fpr.sum <- npv.sum <- rep(0, llev)
       fom.sum <- fdr.sum <- fnr.sum <- tnr.sum <- tpr.sum
-      for (h in 1:llev) {
+      for (h in which(prior > 0)) {
          tpr.sum[h] <- (cm[h,h] / sum(cm[h, ]))
          ppv.sum[h] <- (cm[h,h] / sum(cm[, h]))
          fpr.sum[h] <- (sum(cm[,h]) - cm[h,h]) / (sum(cm) - sum(cm[h,]))
@@ -106,6 +124,7 @@ cpm <-
       fom <- sum(prior * fom.sum)
     }
     fs <- (1 + (fbeta^2)) * ((ppv * tpr) / (((fbeta^2) * ppv) + tpr))
+    if (isTRUE(ppv == 0) && isTRUE(tpr == 0)) {fs <- 0}
     class.eval <- data.frame(err = err, acc = acc, tpr = tpr, fpr = fpr, 
                              tnr = tnr, fnr = fnr, ppv = ppv, npv = npv,
                              fdr = fdr, fom = fom, fs = fs)

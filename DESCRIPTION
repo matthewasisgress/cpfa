@@ -2,15 +2,16 @@ Package: cpfa
 Type: Package
 Title: Classification with Parallel Factor Analysis
 Version: 1.4.0
-Date: 2026-12-24
+Date: 2026-12-30
 Authors@R: person(given = c("Matthew", "A."), family = "Asisgress", 
                   email = "mattgress@protonmail.ch", role = c("aut", "cre"), 
                   comment = c(ORCID = "0000-0001-7294-3348"))
 Maintainer: Matthew A. Asisgress <mattgress@protonmail.ch>
 Depends: R (>= 4.3.0), multiway
-Imports: glmnet (>= 5.0), e1071, randomForest, nnet, rda, xgboost, foreach, 
-    doParallel, doRNG, clue
-Suggests: knitr, rmarkdown
+Imports: glmnet (>= 5.0), e1071, randomForest, nnet, rda, 
+    xgboost (>= 1.5.0.2), foreach, doParallel, doRNG, clue, stats, utils, 
+    graphics, grDevices, parallel
+Suggests: CMLS, knitr, rmarkdown, testthat (>= 3.2.0)
 Description: Classification or regression using Richard A. Harshman's Parallel 
     Factor Analysis-1 (Parafac) model or Parallel Factor Analysis-2 (Parafac2) model 
     fit to a three-way or four-way data array. See Harshman and Lundy (1994): 
@@ -26,7 +27,9 @@ Description: Classification or regression using Richard A. Harshman's Parallel
     multiclass classification, and, for all methods except regularized discriminant 
     analysis, regression for a numeric response. Predicts class labels, class 
     probabilities, or a numeric response and calculates multiple performance 
-    measures. Uses the 'clue' package to align Parafac or Parafac2 models across data 
+    measures based on predicted labels, probabilities, or values. Combines multiple 
+    methods into ensembles using equal weights or weights estimated by stacking. 
+    Uses the 'clue' package to align Parafac or Parafac2 models across data 
     splits in the cross-validation procedure. Calculates importance of individual 
     features using permutation feature importance. Implements parallel computing via 
     the 'foreach', 'doParallel', and 'doRNG' packages.
@@ -35,4 +38,5 @@ License: GPL (>= 2)
 URL: https://github.com/matthewasisgress/cpfa
 VignetteBuilder: knitr, rmarkdown
 Encoding: UTF-8
+Config/testthat/edition: 3
 NeedsCompilation: no

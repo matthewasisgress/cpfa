@@ -11,6 +11,9 @@ postalign <-
          Parafac2 models.")
     }
     nreps <- length(object$testIDs)
+    if (nreps < 2L) {
+      stop("Permutation alignment requires two or more replications.")
+    }
     splitseq <- 1:nreps
     lnfac <- length(object$nfac)
     pairindex <- combn(nreps, 2)
@@ -50,20 +53,18 @@ postalign <-
           if ((isp2 == TRUE) && (fourway == TRUE)) {
             Hmat <- abs(congru(Blist[[m1]], Blist[[m2]])) 
             Hmat <- Hmat * abs(congru(Clist[[m1]], Clist[[m2]]))
-            neword <- as.integer(solve_LSAP(Hmat, maximum = TRUE))
           } else if ((isp2 == TRUE) && (fourway == FALSE)) {
             Hmat <- abs(congru(Blist[[m1]], Blist[[m2]])) 
-            neword <- as.integer(solve_LSAP(Hmat, maximum = TRUE))
           } else if ((isp2 == FALSE) && (fourway == TRUE)) {
             Hmat <- abs(congru(Alist[[m1]], Alist[[m2]]))
             Hmat <- Hmat * abs(congru(Blist[[m1]], Blist[[m2]]))
             Hmat <- Hmat * abs(congru(Clist[[m1]], Clist[[m2]]))
-            neword <- as.integer(solve_LSAP(Hmat, maximum = TRUE))
           } else {
             Hmat <- abs(congru(Alist[[m1]], Alist[[m2]]))
             Hmat <- Hmat * abs(congru(Blist[[m1]], Blist[[m2]]))
-            neword <- as.integer(solve_LSAP(Hmat, maximum = TRUE))
           }
+          Hmat[!(is.finite(Hmat))] <- 0
+          neword <- as.integer(solve_LSAP(Hmat, maximum = TRUE))
           Pmat <- 1 - Hmat
           perform <- sum(Pmat[cbind(seq_along(neword), neword)])
           pmatrix[m1, m2] <- perform
@@ -95,9 +96,11 @@ postalign <-
             object$train.weights$Btrain.weights[[cmod]][[ii]] <- newlist$B
             object$train.weights$Ctrain.weights[[cmod]][[ii]] <- newlist$C
             object$train.weights$Phitrain[[cmod]][[ii]] <- newlist$Phi
-            Dsend <- cutback(Dlist0[[cmod]], newlist$D, cnfac) 
+            Dsend <- cutback(Dlist0[[cmod]], newlist$D, cnfac, 
+                             newlist$changeorder) 
             object$train.weights$Classtrain.weights[[cmod]][[ii]] <- Dsend
-            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac)
+            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac, 
+                                 newlist$changeorder)
             object$predweights[[cmod]][[ii]] <- predwsend
           } else if ((isp2 == TRUE) && (fourway == FALSE)) {
             newlist <- list(A = Alist[[cmod]], B = Blist[[cmod]], 
@@ -108,9 +111,11 @@ postalign <-
             object$train.weights$Atrain.weights[[cmod]][[ii]] <- newlist$A
             object$train.weights$Btrain.weights[[cmod]][[ii]] <- newlist$B
             object$train.weights$Phitrain[[cmod]][[ii]] <- newlist$Phi
-            Csend <- cutback(Clist0[[cmod]], newlist$C, cnfac) 
+            Csend <- cutback(Clist0[[cmod]], newlist$C, cnfac, 
+                             newlist$changeorder) 
             object$train.weights$Classtrain.weights[[cmod]][[ii]] <- Csend
-            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac)
+            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac, 
+                                 newlist$changeorder)
             object$predweights[[cmod]][[ii]] <- predwsend
           } else if ((isp2 == FALSE) && (fourway == TRUE)) {
             newlist <- list(A = Alist[[cmod]], B = Blist[[cmod]], 
@@ -121,9 +126,11 @@ postalign <-
             object$train.weights$Atrain.weights[[cmod]][[ii]] <- newlist$A
             object$train.weights$Btrain.weights[[cmod]][[ii]] <- newlist$B
             object$train.weights$Ctrain.weights[[cmod]][[ii]] <- newlist$C
-            Dsend <- cutback(Dlist0[[cmod]], newlist$D, cnfac) 
+            Dsend <- cutback(Dlist0[[cmod]], newlist$D, cnfac, 
+                             newlist$changeorder) 
             object$train.weights$Classtrain.weights[[cmod]][[ii]] <- Dsend
-            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac)
+            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac, 
+                                 newlist$changeorder)
             object$predweights[[cmod]][[ii]] <- predwsend
           } else {
             newlist <- list(A = Alist[[cmod]], B = Blist[[cmod]], 
@@ -132,9 +139,11 @@ postalign <-
                                 cnfac = cnfac, isp2 = isp2, fourway = fourway)
             object$train.weights$Atrain.weights[[cmod]][[ii]] <- newlist$A
             object$train.weights$Btrain.weights[[cmod]][[ii]] <- newlist$B
-            Csend <- cutback(Clist0[[cmod]], newlist$C, cnfac) 
+            Csend <- cutback(Clist0[[cmod]], newlist$C, cnfac, 
+                             newlist$changeorder) 
             object$train.weights$Classtrain.weights[[cmod]][[ii]] <- Csend
-            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac)
+            predwsend <- cutback(predw0[[cmod]], newlist$predw, cnfac, 
+                                 newlist$changeorder)
             object$predweights[[cmod]][[ii]] <- predwsend
           }
           changeorder[kk, 2:(cnfac + 1)] <- newlist$changeorder

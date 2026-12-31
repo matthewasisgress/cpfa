@@ -15,13 +15,16 @@ cpm(x, y, level = NULL, fbeta = NULL, prior = NULL)
   Known class labels of class numeric, factor, or integer. If factor, converted 
   to class integer in the order of factor levels with integers beginning at 
   0 (i.e., for binary classification, factor levels become 0 and 1; for 
-  multiclass, levels become 0, 1, 2, etc.). 
+  multiclass, levels become 0, 1, 2, etc.). See Details for when only one of 
+  \code{x} and \code{y} is a factor. Cannot contain missing or infinite values.
 }
 \item{y}{
   Predicted class labels of class numeric, factor, or integer. If factor, 
   converted to class integer in the order of factor levels with integers 
   beginning at 0 (i.e., for binary classification, factor levels become 0 
-  and 1; for multiclass, levels become 0, 1, 2, etc.).
+  and 1; for multiclass, levels become 0, 1, 2, etc.). See Details for when 
+  only one of \code{x} and \code{y} is a factor. Cannot contain missing or 
+  infinite values.
 }
 \item{level}{
   Optional argument specifying possible class labels. For cases where 
@@ -29,22 +32,27 @@ cpm(x, y, level = NULL, fbeta = NULL, prior = NULL)
   numeric, integer, or character. Must contain two elements for binary 
   classification, and contain three or more elements for multiclass 
   classification. Must contain every label in \code{x} and \code{y}; otherwise,
-  an error is returned. If integer, integers should be ordered (e.g., binary 
-  with \code{c(0, 1)}; or three-class with \code{c(0, 1, 2)}). Note: if both 
-  \code{x} and \code{y} jointly contain only a single value (e.g., 1), must 
-  specify argument \code{level} in order to identify classification as binary 
-  or multiclass. 
+  an error is returned. Cannot contain missing or duplicate values. If integer, 
+  integers should be ordered (e.g., binary with \code{c(0, 1)}; or three-class 
+  with \code{c(0, 1, 2)}). Note: if both \code{x} and \code{y} jointly contain 
+  only a single value (e.g., 1), must specify argument \code{level} in order to 
+  identify classification as binary or multiclass. 
 }
 \item{fbeta}{
   Optional numeric argument specifying beta value for F-score. Defaults to 
   \code{fbeta = 1}, providing an F1-score (i.e., the balanced harmonic mean 
-  between precision and recall). Can be any real number.
+  between precision and recall). Must be a finite number greater than zero.
 }
 \item{prior}{
   Optional numeric argument specifying weights for classes. Currently only 
-  implemented with multiclass problems. Defaults to \code{prior = c(rep(1/llev, 
-  llev))}, where \code{llev} is the number of classes, providing equal 
-  importance across classes.
+  implemented with multiclass problems. Must contain one value from 0 to 1 for 
+  each class, and values must sum to 1. Values must be in the order of 
+  \code{level} or, if \code{level} is not specified, in the order of factor 
+  levels or sorted class labels. A class with a value of 0 is left out 
+  of averages over classes. For binary problems, \code{prior} is ignored but 
+  must still contain valid values. Defaults to 
+  \code{prior = c(rep(1/llev, llev))}, where \code{llev} is the number of 
+  classes, providing equal importance across classes.
   }
 }
 \details{
@@ -66,13 +74,28 @@ also called precision; false discovery rate (FDR); negative predictive value
 
 In multiclass classification, the four outcomes are possible for each individual 
 class in macro-averaging, and performance measures are averaged over classes. 
-Macro-averaging gives equal importance to all classes. For multiclass 
-classification, calculated measures are currently only macro-averaged. See the 
-listed reference in this help file for additional details on micro-averaging.
+Macro-averaging gives equal importance to all classes, unless argument 
+\code{prior} is provided. For multiclass classification, TPR, FPR, TNR, FNR, 
+PPV, NPV, FDR, and FOR are currently only macro-averaged, and FS is calculated 
+from macro-averaged PPV and TPR. In contrast, ERR and ACC are calculated from 
+all observations at once and do not depend on \code{prior}. See the listed 
+reference in this help file for additional details on micro-averaging.
 
 For binary classification, this function assumes a negative class and a 
 positive class (i.e., it contains a reference group) and is ordered. Multiclass 
 classification is currently assumed to be unordered. 
+
+When only one of \code{x} and \code{y} is a factor, and when factor levels are 
+numbers, levels are matched to the labels of the other input (e.g., a level of 2
+matches a label of 2). However, if levels are not numbers, or if levels do not 
+match while the other input contains only integers of 0 through the number of 
+levels minus one (e.g., levels of 1 and 2 with labels of 0 and 1), the factor is
+converted to class integer in the order of factor levels with integers beginning
+at 0. If argument \code{level} is provided, its values are used in place of the 
+labels of the other input for this comparison.
+
+For performance measures based on predicted class probabilities instead of 
+predicted class labels, see help file for function \code{ppm}.
 
 Computational details:
 
@@ -98,23 +121,33 @@ FOR = FN / (FN + TN), and FOR = 1 - NPV.
 
 FS = (1 + beta^2) * ((PPV * TPR) / (((beta^2)*PPV) + TPR)).
 
-All performance measures calculated are between 0 and 1, inclusive. For 
-multiclass classification, macro-averaged values are provided for each 
-performance measure. Note that 'beta' in FS represents the relative weight 
-such that recall (TPR) is beta times more important than precision (PPV). See 
+All performance measures calculated are between 0 and 1, inclusive. However, 
+all measures except ERR and ACC are ratios that are NaN when their denominator 
+is 0. For example, PPV, FDR, and FS are NaN when no case is classified as 
+positive. However, FS is 0 when both PPV and TPR are 0 (i.e., when there are no 
+true positives). Note that 'beta' in FS represents the relative weight such 
+that recall (TPR) is beta times more important than precision (PPV). See 
 reference for more details.
 }
 \value{
 Returns list where first element is a full confusion matrix \code{cm} and where 
-the second element is a data frame containing performance measures. For 
-multiclass classification, macro-averaged values are provided (i.e., each 
-measure is calculated for each class, then averaged over all classes; the 
-average is weighted by argument \code{prior} if provided). The second list 
-element contains the following performance measures:
+the second element is a data frame \code{class.eval} containing performance 
+measures:
 
 \item{cm}{
-  A confusion matrix with counts for each of the possible outcomes.
+  A confusion matrix with counts for each of the possible outcomes. Rows contain 
+  labels from \code{x}, and columns contain labels from \code{y}. If both 
+  \code{x} and \code{y} are factors, labels are the original factor levels.
 }
+\item{class.eval}{
+  A data frame with one row and with one column for each performance measure. 
+  For multiclass classification, macro-averaged values are provided for all 
+  measures except \code{err}, \code{acc}, and \code{fs} (i.e., each measure is 
+  calculated for each class, then averaged over all classes; the average is 
+  weighted by argument \code{prior} if provided). See Details for how 
+  \code{err}, \code{acc}, and \code{fs} are calculated in this case. Contains 
+  the following performance measures:
+  \describe{
 \item{err}{
   Overall error (ERR). Also called fraction incorrect.
 }
@@ -149,7 +182,8 @@ element contains the following performance measures:
   F-score. Mean between TPR (recall) and PPV (precision) varying by importance 
 given to recall over precision (see Details section and argument \code{fbeta}). 
 }
-
+}
+}
 }
 \references{
 Sokolova, M. and Lapalme, G. (2009). A systematic analysis of performance 
@@ -157,11 +191,10 @@ measures for classification tasks. Information Processing and Management,
 45(4), 427-437.
 }
 \author{
-Matthew Asisgress <mattgress@protonmail.ch>
+Matthew A. Asisgress <mattgress@protonmail.ch>
 }
 \examples{
 ########## Parafac example with 3-way array and binary response ##########
-\dontrun{
 # set seed and simulate a three-way array related to a binary response
 set.seed(5)
 
@@ -181,7 +214,7 @@ data <- simcpfa(arraydim = c(11, 12, 100), model = "parafac", nfac = 3,
                 technical = techlist, smethod = "eigende")
 
 # initialize
-alpha <- seq(0, 1, length = 2)
+alpha <- seq(0, 1, length.out = 2)
 gamma <- c(0, 0.01)
 cost <- c(1, 2)
 method <- c("PLR", "SVM")
@@ -212,5 +245,4 @@ evalmeasure <- cpm(x = yproc, y = y.pred)
 
 # print performance measures
 evalmeasure
-}
 }

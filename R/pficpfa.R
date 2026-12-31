@@ -19,18 +19,21 @@ pficpfa <-
   y <- object$y
   lnfac <- length(nfac)
   didalign <- object$aligned
+  if (identical(object$model, "pca")) {
+    stop("Input 'object' from function 'cpfa' contained model 'pca'. Function \n
+         'pficpfa' can only be used for Parafac or Parafac2.")
+  }
   if (!(isTRUE(didalign))) {
     stop("Input 'object' from function 'cpfa' contained 'aligned = FALSE'. \n
          Must set 'cpfa' argument 'align' to 'TRUE' to implement permutation \n
          feature importance calculations.")
   }
   nrep <- length(object$testIDs)
-  storrows <- length(object$testIDs[[1]])
   threshold <- 0.5
+  numcheck(nshuffles)
   if ((!(ceiling(nshuffles) == nshuffles)) || (nshuffles < 1)) {
     stop("Input 'nshuffles' must be an integer greater than 0.")
   }
-  numcheck(nshuffles)
   type <- match.arg(type, c("marginal", "conditional"))
   if (type == "conditional") {
     conditional.model <- match.arg(conditional.model, c("ridge", "rf"))
@@ -104,15 +107,16 @@ pficpfa <-
   }
   if ((type == "conditional") && (any(nfeat == 1L))) {
     warning("Input 'type' was set to 'conditional', but at least one \n
-            component model had only one feature. As such, conditional \n
-            feature importance could not be calculated for this model.")
+            component model had only one feature. Conditional feature \n
+            importance requires two or more features. As such, marginal \n
+            feature importance was calculated for this model.")
   }
   nfacseq <- 1:lnfac
   pnfacseq <- nfacseq[!(remover)]
   repstor <- vector(mode = "list", length = nrep)
   if (parallel == TRUE) {
     if (is.null(cl)) {
-      cl <- makeCluster(max(1L, detectCores() - 1L))
+      cl <- makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))
       on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
     }
     clusterSetRNGStream(cl, iseed = sample.int(.Machine$integer.max, 1)) 
@@ -126,11 +130,13 @@ pficpfa <-
      ylab <- object$y[object$testIDs[[i]]]
      ycenter <- object$ycenter[i]
      yscale <- object$yscale[i]
+     frac <- object$priorweights[[i]]$frac
      facstor <- vector(mode = "list", length = length(nfacseq))
      for (w in pnfacseq) {
         if ((safealign == TRUE) && (!(i %in% aggreps[[w]]))) next
         trainweight <- trweights[[i]][[w]]
         C.pred <- as.matrix(predstor[[i]][[w]])
+        storrows <- nrow(C.pred)
         cnfac <- nfac[w]
         component.order <- seq_len(cnfac)
         if (cnfac > 1L) {
@@ -155,7 +161,7 @@ pficpfa <-
                            family = family, y = y, ytrain = ytrain, ylab = ylab,
                            opt.param = opt.param.i, 
                            train.weights = trainweight.model,
-                           ycenter = ycenter, yscale = yscale)
+                           ycenter = ycenter, yscale = yscale, frac = frac)
         if (family == "gaussian") {
           ground <- rpm.all(x = as.data.frame(preds), y = ylab)
         } else {
@@ -173,8 +179,9 @@ pficpfa <-
                if (conditional.model == "ridge") {
                  Xc   <- sweep(Xo, 2L, colMeans(Xo), "-")
                  ybar <- mean(yt)
-                 bhat <- solve(crossprod(Xc) + ridge.lambda * diag(ncol(Xc)),
-                               crossprod(Xc, yt - ybar))
+                 Xr   <- rbind(Xc, sqrt(ridge.lambda) * diag(ncol(Xc)))
+                 bhat <- qr.coef(qr(Xr), c(yt - ybar, rep(0, ncol(Xc))))
+                 bhat[is.na(bhat)] <- 0
                  cfit <- as.numeric(ybar + Xc %*% bhat)
                } else {                                  
                  rf.cond  <- randomForest::randomForest(x = Xo, y = yt, 
@@ -189,18 +196,16 @@ pficpfa <-
              shuflist <- foreach(jj = 1:nshuffles, 
                                 .packages = ppac) %dorng% {
                                 C.pred.shuf <- C.pred
+                                shufid <- sample.int(nrow(C.pred))
                                 if (type == "conditional") {
                                   if (is.null(cfit)) {                
-                                    C.pred.shuf[, ss] <- sample(C.pred[, ss], 
-                                                                replace = FALSE)
+                                    C.pred.shuf[, ss] <- C.pred[shufid, ss]
                                   } else {
                                     C.pred.shuf[, ss] <- cfit +  
-                                      sample(C.pred[, ss] - cfit, 
-                                             replace = FALSE)
+                                      (C.pred[, ss] - cfit)[shufid]
                                   }
                                 } else {
-                                  C.pred.shuf[, ss] <- sample(C.pred.shuf[, ss], 
-                                                              replace = FALSE)
+                                  C.pred.shuf[, ss] <- C.pred[shufid, ss]
                                 }
                                 C.pred.shuf.model <- C.pred.shuf[, model.order, 
                                                                  drop = FALSE]
@@ -216,7 +221,7 @@ pficpfa <-
                                                    train.weights = 
                                                      trainweight.model,
                                                    ycenter = ycenter, 
-                                                   yscale = yscale)
+                                                   yscale = yscale, frac = frac)
                                 if (family == "gaussian") {
                                   shufper <- rpm.all(x = as.data.frame(preds), 
                                                      y = ylab)
@@ -232,16 +237,15 @@ pficpfa <-
              shuflist <- vector(mode = "list", length = nshuffles)
              for (jj in 1:nshuffles) {
                 C.pred.shuf <- C.pred
+                shufid <- sample.int(nrow(C.pred))
                 if (type == "conditional") {
                   if (is.null(cfit)) {                
-                    C.pred.shuf[, ss] <- sample(C.pred[, ss], replace = FALSE)
+                    C.pred.shuf[, ss] <- C.pred[shufid, ss]
                   } else {
-                    C.pred.shuf[, ss] <- cfit + sample(C.pred[, ss] - cfit, 
-                                                       replace = FALSE)
+                    C.pred.shuf[, ss] <- cfit + (C.pred[, ss] - cfit)[shufid]
                   }
                 } else {
-                  C.pred.shuf[, ss] <- sample(C.pred.shuf[, ss], 
-                                              replace = FALSE)
+                  C.pred.shuf[, ss] <- C.pred[shufid, ss]
                 }
                 C.pred.shuf.model <- C.pred.shuf[, model.order, drop = FALSE]
                 preds <- imphelper(w = w, method = method, 
@@ -252,7 +256,8 @@ pficpfa <-
                                    ytrain = ytrain, ylab = ylab, 
                                    opt.param = opt.param.i, 
                                    train.weights = trainweight.model,
-                                   ycenter = ycenter, yscale = yscale)
+                                   ycenter = ycenter, yscale = yscale, 
+                                   frac = frac)
                 if (family == "gaussian") {
                   shufper <- rpm.all(x = as.data.frame(preds), y = ylab)
                 } else {
@@ -264,7 +269,7 @@ pficpfa <-
                 shuflist[[jj]] <- ground - shufper
              }
            }
-           flit[[ss]] <- Reduce("+", shuflist) / length(shuflist)
+           flit[[ss]] <- repsums(shuflist)$mean
         }
         facstor[[w]] <- flit
      }

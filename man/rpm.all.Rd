@@ -16,11 +16,13 @@ rpm.all(x, y)
 \arguments{
 \item{x}{
   A data frame where each column contains a set of predicted values of class 
-  numeric or integer. 
+  numeric or integer. Column names must be unique. Cannot contain missing or 
+  infinite values.
 }
 \item{y}{
   Known values of the response of class numeric or integer. Must have length 
-  equal to the number of rows of \code{x}.
+  equal to the number of rows of \code{x}. Cannot contain missing or infinite 
+  values.
 }
 }
 \details{
@@ -47,7 +49,6 @@ predicted <- data.frame(model1 = c(2.7, 5.1, 2.9, 5.2, 4.3),
 rpm.all(x = predicted, y = known)
 
 ########## Parafac example with 3-way array and numeric response ##########
-\dontrun{
 # set seed and simulate a three-way array connected to a numeric response
 set.seed(5)
 data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
@@ -72,5 +73,4 @@ predict.values <- predict(object = tune.object, newdata = data$X[, , 81:100],
 
 # calculate performance measures for predicted values
 rpm.all(x = predict.values, y = data$y[81:100])
-}
 }

@@ -13,6 +13,8 @@
 \alias{kcvcheck}
 \alias{logicheck}
 \alias{numcheck}
+\alias{gridcheck}
+\alias{listcheck}
 \alias{cutback}
 \alias{alignmod}
 \alias{postalign}
@@ -21,6 +23,20 @@
 \alias{famcheck}
 \alias{methcheck}
 \alias{signcheck}
+\alias{labmatch}
+\alias{nonnegcheck}
+\alias{flagcheck}
+\alias{costcheck}
+\alias{scalehelper}
+\alias{foldhelper}
+\alias{probhelper}
+\alias{scorehelper}
+\alias{rephelper}
+\alias{fithelper}
+\alias{stackhelper}
+\alias{enshelper}
+\alias{svmhelper}
+\alias{svmcheck}
 
 \description{
   Internal functions for the "cpfa" package.

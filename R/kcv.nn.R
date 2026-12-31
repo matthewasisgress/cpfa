@@ -4,12 +4,15 @@ kcv.nn <-
            parallel = FALSE, entropy = FALSE, softmax = FALSE, 
            family = "binomial") 
 {
-    kcvcheck(y = y, nfolds = nfolds, parallel = parallel, foldid = foldid)
+    folds <- kcvcheck(y = y, nfolds = nfolds, parallel = parallel, 
+                      foldid = foldid)
+    nfolds <- folds$nfolds; foldid <- folds$foldid; parallel <- folds$parallel
     gauss <- (family == "gaussian")
+    if ((gauss == FALSE) && (!(is.factor(y)))) {y <- factor(y)}
     if ((is.null(weights)) && (gauss == TRUE)) {weights <- rep(1, length(y))}
     if (is.null(weights)) {
       frac <- table(y) / length(y)
-      names(frac) <- seq_along(levels(as.factor(y))) - 1
+      names(frac) <- seq_along(levels(y)) - 1
       wtemp <- as.numeric(frac[y])
       weights <- 1 / (wtemp * (length(y) / sum(wtemp)))
     }
@@ -35,7 +38,7 @@ kcv.nn <-
                         stortune <- matrix(rep(0, grid.row), ncol = 1)
                         for (yy in 1:grid.row) {
                            nn.fit <- nnet(x = x.train, y = con.ytrain, 
-                                          trace = F, size = nn.grid[yy, 1], 
+                                          trace = FALSE, size = nn.grid[yy, 1], 
                                           decay = nn.grid[yy, 2], 
                                           linout = linout, weights = trweights,
                                           censored = censored, skip = skip, 
@@ -69,7 +72,7 @@ kcv.nn <-
          }
          stortune <- matrix(rep(0, grid.row), ncol = 1)
          for (yy in 1:grid.row) {
-            nn.fit <- nnet(x = x.train, y = con.ytrain, trace = F,
+            nn.fit <- nnet(x = x.train, y = con.ytrain, trace = FALSE,
                            size = nn.grid[yy, 1], decay = nn.grid[yy, 2],
                            linout = linout, censored = censored, skip = skip, 
                            weights = trweights, rang = rang, MaxNWts = 1e4,
@@ -93,11 +96,11 @@ kcv.nn <-
       data.y <- data.frame(y)
       con.y <- model.matrix(~y - 1, data.y)
     }
-    nn.fit.best <- nnet(x = x, y = con.y, trace = F, size = nn.grid[minid, 1], 
-                        decay = nn.grid[minid, 2], linout = linout, 
-                        censored = censored, skip = skip, weights = weights, 
-                        rang = rang, MaxNWts = 1e4, entropy = entropy, 
-                        softmax = softmax)
+    nn.fit.best <- nnet(x = x, y = con.y, trace = FALSE, 
+                        size = nn.grid[minid, 1], decay = nn.grid[minid, 2], 
+                        linout = linout, censored = censored, skip = skip, 
+                        weights = weights, rang = rang, MaxNWts = 1e4, 
+                        entropy = entropy, softmax = softmax)
     return(list(nn.grid.id = minid, nn.fit = nn.fit.best, 
                 error = nn.mean[minid]))
 }

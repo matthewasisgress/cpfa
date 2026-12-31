@@ -47,11 +47,17 @@ tunecpfa <-
     }
     models <- c("parafac", "parafac2", "pca")
     model0 <- sum(tolower(model) %in% models)
-    if ((model0 == 0L) || (model0 > 1L)) {
+    if ((model0 != 1L) || (length(model) != 1L)) {
       stop("Input 'model' not specified correctly. Input must be one of \n
            either 'parafac', 'parafac2', or 'pca'.")
     }
     model <- tolower(model)
+    if (typeof(x) %in% c("character", "complex", "raw")) {
+      stop("Input 'x' must be numeric.")
+    }
+    if ((is.array(x)) && (length(x) == 0L)) {
+      stop("Input 'x' must contain at least one level for each mode.")
+    }
     if (is.array(x) && (!(is.matrix(x))) && (model %in% c("parafac", "pca"))) {
       xdim <- origdim <- dim(x)                                                            
       lxdim <- length(xdim)
@@ -63,6 +69,7 @@ tunecpfa <-
       }
       if (any(is.na(x))) {stop("Input 'x' cannot contain missing values.")}
       if (!(is.null(cmode))) {
+        numcheck(cmode)
         if (!(cmode %in% (1:lxdim))) {
           stop("Input 'cmode' must be 1, 2, or 3 (or 4 if 'x' is 4-way).")
         }
@@ -89,9 +96,9 @@ tunecpfa <-
           if (length(y) != dim(x)[1]) {
             stop("Input 'x' was a 3-way or 4-way array, and model was 'pca'. \n 
                  Input 'y' had a length different from the last mode of 'x'. \n 
-                 When 'x' is a 3-way or 4-way array, and when model is 'pca', \n 
-                 the last mode must be the classification mode. Consider \n 
-                 permuting the array.")
+                 When 'x' is a 3-way or 4-way array, the last mode is the \n 
+                 classification mode unless input 'cmode' specifies a \n 
+                 different mode.")
           }
         }
       }
@@ -113,19 +120,17 @@ tunecpfa <-
         cmode <- lxdim
       }
       storlist <- vector("list", xdim[cmode])
-      if (lxdim == 3L) {
-        for (k in 1:xdim[cmode]) {storlist[[k]] <- x[, , k]}
-      } else {
-        for (k in 1:xdim[cmode]) {storlist[[k]] <- x[, , , k]}
+      for (k in 1:xdim[cmode]) {
+         slab <- if (lxdim == 3L) x[, , k] else x[, , , k]
+         if (any(xdim[-cmode] == 1)) {dim(slab) <- xdim[-cmode]}
+         storlist[[k]] <- slab
       }
       x <- storlist
       rm(storlist)
     } else if (is.list(x) && (model == "parafac2")) {
+      listcheck(x)
       xdim1 <- dim(x[[1]])
       lxdim <- length(xdim1) + 1L
-      if (!((lxdim == 3L) || (lxdim == 4L))) {
-        stop("Input 'x' must be a list of matrices or 3-way arrays.")
-      }
       if (!(is.null(cmode))) {
         cmode <- lxdim
         warning("Input 'cmode' is ignored if 'model = parafac2'. Last mode \n
@@ -184,6 +189,7 @@ tunecpfa <-
       }
       if (any(is.na(x))) {stop("Input 'x' cannot contain missing values.")}
       if (!(is.null(cmode))) {
+        numcheck(cmode)
         if (!(cmode %in% (1:lxdim))) {
           stop("Input 'cmode' must be 1 or 2 when model is 'pca' and when \n
                'x' is of class 'matrix'.")
@@ -204,8 +210,22 @@ tunecpfa <-
            'list' for 'parafac2', and can be of class 'matrix' for 'pca'. \n
            Else, input 'x' cannot be of a different class.")
     }
+    xrange <- range(if (is.list(x)) unlist(lapply(x, range)) else x)
+    if (xrange[1] == xrange[2]) {
+      stop("Input 'x' cannot be constant. If using function 'cpfa', input 'x' \n
+           can be constant in a training split if nearly all of its values \n
+           are the same.")
+    }
+    ctol <- list(...)$ctol
+    if (is.null(ctol)) {ctol <- 1e-04}
+    if ((model != "pca") && (isTRUE(sum(unlist(x)^2) + ctol <= ctol))) {
+      stop("Input 'x' contains values that are too close to zero to fit a \n
+           Parafac or Parafac2 model. Multiply input 'x' by a constant, such \n
+           as 1e12.")
+    }
     family <- famcheck(y = y, family = family)
     if (family == "gaussian") {y <- as.numeric(y)}
+    if (is.ordered(y)) {class(y) <- "factor"}
     if (model == "parafac") {
       if (!(length(y) == origdim[cmode])) {
         stop("Length of 'y' must match number of levels in classification \n 
@@ -226,6 +246,7 @@ tunecpfa <-
     if (!((is.numeric(nfac)) || (is.integer(nfac)))) {
       stop("Input 'nfac' must be of class integer or numeric.")
     }
+    gridcheck(nfac)
     if (!(all(nfac == floor(nfac)))) {
       stop("Input 'nfac' must contain only integers.")
     }
@@ -246,7 +267,8 @@ tunecpfa <-
     if (!((is.integer(nfolds)) || (is.numeric(nfolds)))) {
       stop("Input 'nfolds' must be of class integer or numeric.")
     }
-    if (length(nfolds) != 1L || nfolds < 2L || nfolds != floor(nfolds)) {
+    numcheck(nfolds)
+    if (nfolds < 2L || nfolds != floor(nfolds)) {
       stop("Input 'nfolds' must be a single integer equal to or greater \n
            than 2.")
     }
@@ -259,6 +281,9 @@ tunecpfa <-
       lzdim <- length(zdim)
       if (!((lzdim == 2L))) {stop("Input 'z' must have two modes.")}
       if (!(is.matrix(z))) {stop("Input 'z' must be of class 'matrix'.")}
+      if (!((is.numeric(z)) || (is.logical(z)))) {
+        stop("Input 'z' must be numeric.")
+      }
       if (any(is.nan(z)) || any(is.infinite(z))) {
         stop("Input 'z' cannot contain NaN or Inf values.")
       }
@@ -268,20 +293,18 @@ tunecpfa <-
              the length of input 'y' (i.e., the number of observations).")
       }
       if (any(apply(z, 2, var) == 0)) {
-        stop("Input 'z' must contain columns that each have non-zero variance.")
+        stop("Input 'z' must contain columns that each have non-zero variance.\n
+             If using function 'cpfa', a column can be constant in a training \n
+             split if nearly all of its values are the same.")
       }
-      zfit <- z
-      colnames(zfit) <- NULL
     }
-    if (is.null(foldid)) {
-      foldid <- sample(rep(1:nfolds, length.out = length(y)))
-    } else {
+    if (!(is.null(foldid))) {
       if (length(foldid) != length(y)) {
         stop("Input 'foldid' must match number of levels in classification \n
              mode.")
       }
-      if (!(is.integer(foldid))) {
-        stop("Input 'foldid' must be of class integer.")
+      if (!(is.numeric(foldid))) {
+        stop("Input 'foldid' must be of class integer or numeric.")
       }
       if (any(is.na(foldid))) {
         stop("Input 'foldid' cannot contain missing values.")
@@ -301,48 +324,69 @@ tunecpfa <-
       }
     }
     omethods <- c("PLR", "SVM", "RF", "NN", "RDA", "GBM") 
-    method <- which(omethods %in% methcheck(method = method, family = family))
+    method <- which(omethods %in% methcheck(method = method, family = family, 
+                                            default = missing(method)))
+    costcheck(method = omethods[method], family = family)
     if ((family != "gaussian") && (any(table(y) == 0L)) && 
-        (any(method != 4L))) {
+        (!(all(method %in% c(4L, 6L))))) {
       stop("Input 'y' contains at least one class with no observations. If \n
            using function 'cpfa', a training split can lack a rare class. In \n
            that case, consider setting input 'stratify' to TRUE.")
     }
+    required <- 2 * (1L %in% method)
+    if (family != "gaussian") {
+      required <- 2 * (2L %in% method)
+      if (any(c(1L, 3L, 5L) %in% method)) {required <- ylev}
+    }
+    foldid <- foldhelper(y = y, nfolds = nfolds, foldid = foldid, 
+                         least = 1 + (1L %in% method), required = required)
     if (model == "pca") {
       pcarots <- c("unrotated", "varimax")
-      pcarot0 <- sum(tolower(pcarot) %in% pcarots)
-      if ((pcarot0 == 0L) || (pcarot0 > 1L)) {pcarot <- "unrotated"}
+      if ((is.null(pcarot)) || (identical(pcarot, pcarots))) {
+        pcarot <- "unrotated"
+      }
+      if ((length(pcarot) != 1L) || (!(tolower(pcarot) %in% pcarots))) {
+        stop("Input 'pcarot' must be either 'unrotated' or 'varimax'.")
+      }
       pcarot <- tolower(pcarot)
     }
-    if (!(is.logical(verbose))) {
-      stop("Input 'verbose' must be of class logical.")
-    }
-    if (length(verbose) != 1L) {stop("Input 'verbose' must be a single value.")}
+    logicheck(verbose)
     if ('1' %in% method) {
-      if (is.null(alpha)) {alpha <- seq(0, 1, length = 6)}
+      if (is.null(alpha)) {alpha <- seq(0, 1, length.out = 6)}
+      gridcheck(alpha)
       if (any(alpha < 0L) || any(alpha > 1L)) {
         stop("Input 'alpha' must contain real numbers between zero and \n 
              one (inclusive).")
       }
-      if (!(is.numeric(alpha))) {stop("Input 'alpha' must be numeric.")}
       alpha <- sort(alpha)
+      if (!(is.null(lambda))) {
+        gridcheck(lambda)
+        if (any(lambda < 0L)) {
+          stop("Input 'lambda' must contain real numbers equal to or greater \n
+               than zero.")
+        }
+        if ((nfolds >= 3) && (length(unique(lambda)) < 2L)) {
+          stop("Input 'lambda' must contain two or more different values when \n
+               input 'nfolds' is 3 or greater.")
+        }
+      }
     }
     if ('2' %in% method) {
       if (is.null(gamma)) {gamma <- c(0.00001, 0.01, 0.1, 1, 10, 100, 1000)}
+      gridcheck(gamma)
       if (any(gamma < 0L)) {
         stop("Input 'gamma' must contain real numbers equal to or greater \n 
              than zero.")
       }
-      if (!(is.numeric(gamma))) {stop("Input 'gamma' must be numeric.")}
       gamma <- sort(gamma)
       if (is.null(cost)) {cost <- c(1, 2, 4, 8, 16, 32, 64)}
+      gridcheck(cost)
       if (any(cost <= 0L)) {
         stop("Input 'cost' must be a real number greater than zero.")
       }
-      if (!(is.numeric(cost))) {stop("Input 'cost' must be numeric.")}
       cost <- sort(cost)
       if ((is.null(epsilon)) || (family != "gaussian")) {epsilon <- 0.1}
-      if (!(is.numeric(epsilon))) {stop("Input 'epsilon' must be numeric.")}
+      gridcheck(epsilon)
       if (any(epsilon < 0L)) {
         stop("Input 'epsilon' must contain real numbers equal to or greater \n
              than zero.")
@@ -352,88 +396,94 @@ tunecpfa <-
     }
     if ('3' %in% method) {
       if (is.null(ntree)) {ntree <- c(100, 200, 400, 600, 800, 1600, 3200)} 
+      gridcheck(ntree)
       if (any(ntree < 1L)) {
         stop("Input 'ntree' must be greater than or equal to one.")
       }
       if (!(all(ntree == floor(ntree)))) {
         stop("Input 'ntree' must contain only integers.")
       }
-      if (!(is.numeric(ntree))) {stop("Input 'ntree' must be numeric.")}
       ntree <- sort(ntree)
       if (is.null(nodesize)) {nodesize <- c(1, 2, 4, 8, 16, 32, 64)}
+      gridcheck(nodesize)
       if (any(nodesize < 1L)) {
         stop("Input 'nodesize' must be greater than or equal to one.") 
       }
       if (!(all(nodesize == floor(nodesize)))) {
         stop("Input 'nodesize' must contain only integers.")
       }
-      if (!(is.numeric(nodesize))) {stop("Input 'nodesize' must be numeric.")}
       nodesize <- sort(nodesize)
       rf.grid <- expand.grid(ntree, nodesize)
     }
     if ('4' %in% method) {
       if (is.null(size)) {size <- c(1, 2, 4, 8, 16, 32, 64)} 
+      gridcheck(size)
       if (any(size < 1L)) {
         stop("Input 'size' must be greater than or equal to one.")
       }
       if (!(all(size == floor(size)))) {
         stop("Input 'size' must contain only integers.")
       }
-      if (!(is.numeric(size))) {stop("Input 'size' must be numeric.")}
       size <- sort(size)
       if (is.null(decay)) {decay <- c(0.001, 0.01, 0.1, 1, 2, 4, 8, 16)}
-      if (!(is.numeric(decay))) {stop("Input 'decay' must be numeric.")}
+      gridcheck(decay)
+      if (any(decay < 0L)) {
+        stop("Input 'decay' must contain real numbers equal to or greater \n
+             than zero.")
+      }
       decay <- sort(decay)
       nn.grid <- expand.grid(size, decay)
     }
     if ('5' %in% method) {
-      if (is.null(rda.alpha)) {rda.alpha <- seq(0, 0.999, length = 6)}
+      if (is.null(rda.alpha)) {rda.alpha <- seq(0, 0.999, length.out = 6)}
+      gridcheck(rda.alpha)
       if (any(rda.alpha < 0L) || any(rda.alpha >= 1L)) {
         stop("Input 'rda.alpha' must contain real numbers equal to or greater \n
              than zero, and less than one.")
       }
-      if (!(is.numeric(rda.alpha))) {stop("Input 'rda.alpha' must be numeric.")}
       rda.alpha <- sort(rda.alpha)
       if (is.null(delta)) {delta <- c(0, 0.1, 1, 2, 3, 4)}
+      gridcheck(delta)
       if (any(delta < 0L)) {
         stop("Input 'delta' must be a real number greater than or equal \n 
              to zero.")
       }
-      if (!(is.numeric(delta))) {stop("Input 'delta' must be numeric.")}
       delta <- sort(delta)
       rda.grid <- expand.grid(rda.alpha, delta)
     }      
     if ('6' %in% method) {
       if (is.null(eta)) {eta <- c(0.1, 0.3, 0.5, 0.7, 0.9)}
+      gridcheck(eta)
       if (any(eta <= 0L) || any(eta >= 1L)) {
         stop("Input 'eta' must contain real numbers greater than zero and \n 
              less than one.")
       }
-      if (!(is.numeric(eta))) {stop("Input 'eta' must be numeric.")}
       eta <- sort(eta)
       if (is.null(max.depth)) {max.depth <- c(1, 2, 3, 4)} 
+      gridcheck(max.depth)
       if (any(max.depth < 1L)) {
         stop("Input 'max.depth' must be greater than or equal to one.")
       }
       if (!(all(max.depth == floor(max.depth)))) {
         stop("Input 'max.depth' must contain only integers.")
       }
-      if (!(is.numeric(max.depth))) {stop("Input 'max.depth' must be numeric.")}
       max.depth <- sort(max.depth)
       if (is.null(subsample)) {subsample <- c(0.6, 0.7, 0.8, 0.9)}
+      gridcheck(subsample)
       if (any(subsample <= 0L) || any(subsample > 1L)) {
         stop("Input 'subsample' must be greater than zero and less than or \n
              equal to one.")
       }
-      if (!(is.numeric(subsample))) {stop("Input 'subsample' must be numeric.")}
+      subsample <- sort(subsample)
       if (is.null(nrounds)) {nrounds <- c(100, 200, 300, 500)} 
+      gridcheck(nrounds)
       if (any(nrounds < 1L)) {
         stop("Input 'nrounds' must be greater than or equal to one.")
       }
       if (!(all(nrounds == floor(nrounds)))) {
         stop("Input 'nrounds' must contain only integers.")
       }
-      if (!(is.numeric(nrounds))) {stop("Input 'nrounds' must be numeric.")}
+      nrounds <- sort(nrounds)
       gbm.grid <- expand.grid(eta, max.depth, subsample, nrounds)
     }
     if (family == "gaussian") {
@@ -462,13 +512,13 @@ tunecpfa <-
       frac <- tapply(weight, y, unique)
       pricorrect <- rep(1 / length(frac), length(frac))
     } else {
+      gridcheck(prior)
       if (!(abs(sum(prior) - 1) < .Machine$double.eps^0.5)) {
         stop("Values within input 'prior' must sum to one.")
       }
       if (any(as.numeric(prior) <= 0)) {
         stop("Input 'prior' must contain only positive numbers.")
       }
-      if (!(is.numeric(prior))) {stop("Input 'prior' must be numeric.")}
       if (family == "binomial") {
         if (!(length(prior) == 2L))
           stop("Input 'prior' must contain two values when 'family' is \n
@@ -503,21 +553,24 @@ tunecpfa <-
     }
     if ('1' %in% method) {plr.weights <- weight}
     Aweights <- Bweights <- Cweights <- Phi <- vector("list", lnfac)
+    if (model == "parafac") {Phi <- NULL}
     scenters <- sscales <- Aweights
     train.weights <- opt.model <- Aweights                                         
-    opt.param <- est.time <- kcv.error <- NULL
+    opt.param <- est.time <- kcv.error <- cflag <- NULL
     logicheck(parallel); logicheck(compscale)
     if (parallel == TRUE) {
       if (is.null(cl)) {
-        cl <- makeCluster(max(1L, detectCores() - 1L))
+        cl <- makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))
         on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
       }
       ce <- clusterEvalQ(cl, library(multiway))
-      clusterSetRNGStream(cl, iseed = sample.int(.Machine$integer.max, 1)) 
       registerDoParallel(cl)
     }
     for (w in 1:lnfac) {
        optmodel.new <- vector("list", 6)                                        
+       if (parallel == TRUE) {
+         clusterSetRNGStream(cl, iseed = sample.int(.Machine$integer.max, 1)) 
+       }
        if (model == "parafac") {
          if (verbose == TRUE) {
            cat("nfac =", nfac[w], "model = parafac", fill = TRUE)
@@ -527,13 +580,16 @@ tunecpfa <-
                          verbose = verbose, ...)
          toc <- proc.time()
          if (w == 1) {const <- pfac$control$const}
+         flagcheck(pfac$cflag, model, nfac[w])
+         cflag <- c(cflag, pfac$cflag)
          time.pfac <- toc[3] - tic[3]
          Aweights[[w]] <- pfac$A
          Bweights[[w]] <- pfac$B   
-         rtrain <- as.matrix(pfac$C)
-         if (!(is.null(z)) && (lxdim == 3L)) {rtrain <- cbind(rtrain, zfit)}
+         if (lxdim == 4L) {Cweights[[w]] <- pfac$C}
+         rtrain <- as.matrix(if (lxdim == 4L) pfac$D else pfac$C)
+         if (!(is.null(z))) {rtrain <- cbind(rtrain, z)}
          if (compscale == TRUE) {
-           strain <- scale(rtrain)
+           strain <- scalehelper(rtrain, nfac[w])
            scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
            sscales[[w]] <- sscale <- attr(strain, "scaled:scale")  
            train <- train.weights[[w]] <- strain
@@ -541,21 +597,6 @@ tunecpfa <-
            train <- train.weights[[w]] <- rtrain
            scenters[[w]] <- FALSE
            sscales[[w]] <- FALSE
-         }
-         if (lxdim == 4L) {
-           Cweights[[w]] <- pfac$C                                               
-           rtrain <- as.matrix(pfac$D)
-           if (!(is.null(z))) {rtrain <- cbind(rtrain, zfit)}
-           if (compscale == TRUE) {
-             strain <- scale(rtrain)
-             scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
-             sscales[[w]] <- sscale <- attr(strain, "scaled:scale")  
-             train <- train.weights[[w]] <- strain
-           } else {
-             train <- train.weights[[w]] <- rtrain
-             scenters[[w]] <- FALSE
-             sscales[[w]] <- FALSE
-           }
          }
        } else if (model == "parafac2") {
          if (verbose == TRUE) {
@@ -569,13 +610,16 @@ tunecpfa <-
            const <- pfac$control$const
            signcheck(const[lxdim])
          }
+         flagcheck(pfac$cflag, model, nfac[w])
+         cflag <- c(cflag, pfac$cflag)
          time.pfac <- toc[3] - tic[3]
          Aweights[[w]] <- pfac$A
          Bweights[[w]] <- pfac$B                                                  
-         rtrain <- as.matrix(pfac$C)
-         if (!(is.null(z)) && (lxdim == 3L)) {rtrain <- cbind(rtrain, zfit)}
+         if (lxdim == 4L) {Cweights[[w]] <- pfac$C}
+         rtrain <- as.matrix(if (lxdim == 4L) pfac$D else pfac$C)
+         if (!(is.null(z))) {rtrain <- cbind(rtrain, z)}
          if (compscale == TRUE) {
-           strain <- scale(rtrain)
+           strain <- scalehelper(rtrain, nfac[w])
            scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
            sscales[[w]] <- sscale <- attr(strain, "scaled:scale")
            train <- train.weights[[w]] <- strain
@@ -583,21 +627,6 @@ tunecpfa <-
            train <- train.weights[[w]] <- rtrain
            scenters[[w]] <- FALSE
            sscales[[w]] <- FALSE
-         }
-         if (lxdim == 4L) {
-           Cweights[[w]] <- pfac$C
-           rtrain <- as.matrix(pfac$D)
-           if (!(is.null(z))) {rtrain <- cbind(rtrain, zfit)}
-           if (compscale == TRUE) {
-             strain <- scale(rtrain)
-             scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
-             sscales[[w]] <- sscale <- attr(strain, "scaled:scale")  
-             train <- train.weights[[w]] <- strain
-           } else {
-             train <- train.weights[[w]] <- rtrain
-             scenters[[w]] <- FALSE
-             sscales[[w]] <- FALSE
-           }
          }
          Phi[[w]] <- pfac$Phi
        } else {
@@ -637,9 +666,9 @@ tunecpfa <-
          }
          Aweights[[w]] <- weights
          rtrain <- as.matrix(scores)
-         if (!(is.null(z))) {rtrain <- cbind(rtrain, zfit)}
+         if (!(is.null(z))) {rtrain <- cbind(rtrain, z)}
          if (compscale == TRUE) {
-           strain <- scale(rtrain)
+           strain <- scalehelper(rtrain, nfac[w])
            scenters[[w]] <- scenter <- attr(strain, "scaled:center") 
            sscales[[w]] <- sscale <- attr(strain, "scaled:scale")  
            train <- train.weights[[w]] <- strain
@@ -811,6 +840,7 @@ tunecpfa <-
        kcv.error <- rbind(kcv.error, kcv.error.new)
     }                                                                      
     if (family != "gaussian") {levels(y) <- names(frac)}
+    if (!(is.null(cflag))) {names(cflag) <- paste0("fac.", nfac)}
     if (lxdim == 2L) {
       tcpfalist <- list(opt.model = opt.model, opt.param = opt.param, 
                         kcv.error = kcv.error, est.time = est.time, 
@@ -821,7 +851,8 @@ tunecpfa <-
                         lxdim = lxdim, train.weights = train.weights, 
                         priorweights = priorweights, scenters = scenters,
                         sscales = sscales, pcacenter = pcacenter,
-                        ycenter = ycenter, yscale = yscale)
+                        ycenter = ycenter, yscale = yscale, cflag = cflag,
+                        origdim = origdim)
     }
     if (lxdim == 3L) {
       tcpfalist <- list(opt.model = opt.model, opt.param = opt.param, 
@@ -833,7 +864,8 @@ tunecpfa <-
                         lxdim = lxdim, train.weights = train.weights, 
                         priorweights = priorweights, scenters = scenters,
                         sscales = sscales, pcacenter = NULL,
-                        ycenter = ycenter, yscale = yscale)
+                        ycenter = ycenter, yscale = yscale, cflag = cflag,
+                        origdim = NULL)
     }
     if (lxdim == 4L) {
       tcpfalist <- list(opt.model = opt.model, opt.param = opt.param, 
@@ -845,7 +877,8 @@ tunecpfa <-
                         lxdim = lxdim, train.weights = train.weights,
                         priorweights = priorweights, scenters = scenters,
                         sscales = sscales, pcacenter = NULL,
-                        ycenter = ycenter, yscale = yscale)
+                        ycenter = ycenter, yscale = yscale, cflag = cflag,
+                        origdim = NULL)
     }
     class(tcpfalist) <- "tunecpfa"
     return(tcpfalist)

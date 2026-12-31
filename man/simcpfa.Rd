@@ -21,7 +21,7 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
 }
 \arguments{
 \item{arraydim}{
-  Numeric vector containing the number of dimensions for each mode of the 
+  Numeric vector containing the number of levels for each mode of the 
   simulated data matrix or array. Must contain integers greater than or equal 
   to 2. Defaults to \code{c(10, 100)} for \code{modes = 2}; 
   to \code{c(10, 10, 100)} for \code{modes = 3}; and to 
@@ -49,11 +49,13 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
 }
 \item{nreps}{
   Number of replications for simulating class labels for a given set of 
-  classification mode component weights. 
+  classification mode component weights. Only used when 
+  \code{smethod = "logistic"}. Ignored when \code{family = "gaussian"}.
 }
 \item{onreps}{
   Number of replications for simulating a set of classification mode component 
-  weights. 
+  weights. Only used when \code{smethod = "logistic"}. Ignored when 
+  \code{family = "gaussian"}.
 }
 \item{props}{
   Target proportions for simulated class labels in output 'y'. Defaults to 
@@ -88,8 +90,11 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   When \code{model = 'parafac2'}, number of rows for each simulated matrix in 
   the list of matrices \code{Amat}. Replaces the first element of input 
   \code{arraydim} because, for the Parafac2 model, the number of rows in each 
-  simulated matrix can vary. If not specified when \code{model = 'parafac2'}, 
-  defaults to \code{rep(c((nfac + 1), (nfac + 2), (nfac + 3)), 
+  simulated matrix can vary. Must contain integers that are greater than or 
+  equal to 2 and to input 'nfac'. If not specified when 
+  \code{model = 'parafac2'}, uses the number of rows of each matrix in 
+  \code{Amat} if \code{Amat} is provided. Otherwise, defaults to 
+  \code{rep(c((nfac + 1), (nfac + 2), (nfac + 3)), 
   length.out = arraydim[modes])}.
 }
 \item{Amat}{
@@ -97,11 +102,12 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   equal to the first element of input 'arraydim' and with number of columns 
   equal to input 'nfac'. When \code{model = 'parafac2'}, a list with length 
   equal to the last element of input 'arraydim', where each list element 
-  contains a matrix with number of rows of at least 2 and with number 
-  of columns equal to input 'nfac'. When provided, replaces a 
-  simulated \code{Amat}. When \code{model = 'pca'}, a matrix of loadings with
-  number of rows equal to the second element of input 'arraydim' and with number
-  of columns equal to input 'nfac'.
+  contains a matrix with number of rows greater than or equal to 2 and to input 
+  'nfac', and with number of columns equal to input 'nfac'. In this case, 
+  numbers of rows must match input \code{pf2num} if provided. When provided, 
+  replaces a simulated \code{Amat}. When \code{model = 'pca'}, a matrix of 
+  loadings with number of rows equal to the second element of input 'arraydim' 
+  and with number of columns equal to input 'nfac'.
 }
 \item{Bmat}{
   A matrix of B mode weights with number of rows equal to the second element of 
@@ -167,7 +173,7 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   distribution from which deviates are drawn for C mode weights contained in 
   \code{Cmat}. Defaults to standard normal distribution when not specified. 
   See Details section for additional information on acceptable arguments. 
-  Ignored when \code{modes = 3}.
+  Ignored when \code{modes} is 2 or 3.
 }
 \item{distG}{
   For when \code{model = 'parafac2'}, list containing arguments specifying the 
@@ -214,12 +220,12 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   coefficients from previous iterations are used to parameterize a normal 
   distribution, from which new coefficients are drawn in subsequent iterations. 
   Note that, if any simulation replicate produces a set of class labels where 
-  all labels are the same (i.e., have no variance), that replicate is discarded.
-  Note also that \code{onreps} is ignored when the classification mode weight 
-  matrix (i.e., \code{Bmat} when \code{modes = 2}, \code{Cmat} when 
-  \code{modes = 3}, or \code{Dmat} when \code{modes = 4}) is provided; in this 
-  case, class labels are simulated with respect to the provided classification 
-  mode weight matrix.
+  all labels are the same (i.e., have no variance) or where a class is missing, 
+  that replicate is discarded with a warning. Note also that \code{onreps} is 
+  ignored when the classification mode weight matrix (i.e., \code{Bmat} when 
+  \code{modes = 2}, \code{Cmat} when \code{modes = 3}, or \code{Dmat} when 
+  \code{modes = 4}) is provided; in this case, class labels are simulated with 
+  respect to the provided classification mode weight matrix.
   
   Second, depending on the chosen model (i.e., Parafac, Parafac2, or PCA) 
   specified via \code{model}, and depending on the number of modes specified 
@@ -228,12 +234,12 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   a Parafac, Parafac2, or PCA structure from these weight matrices, including 
   the generated classification mode weight matrix (i.e., \code{Bmat}, 
   \code{Cmat}, or \code{Dmat}) from the first step. Alternatively, weight 
-  matrices can be provided to override random generation for any weight matrix 
-  with the exception of the classification mode. When provided, weight matrices 
-  are used to form the final data matrix or array. Finally, random noise is 
-  added to each value in the matrix or array. The resulting output is a 
-  synthetic data matrix or array paired, through one mode of that matrix or 
-  array, with a simulated binary or multiclass response.
+  matrices can be provided to override random generation for any weight matrix, 
+  including for the classification mode. When provided, weight matrices are used 
+  to form the final data matrix or array, and they must contain only finite 
+  numbers. Finally, random noise is added to each value in the matrix or array. 
+  The resulting output is a synthetic data matrix or array paired, through one 
+  mode of that matrix or array, with a simulated binary or multiclass response.
   
   Alternatively, by selecting \code{smethod = "eigende"}, the function 
   simulates component weights and a latent response variable simultaneously 
@@ -244,7 +250,14 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   vector is then discretized into class labels using quantile cuts defined by 
   the cumulative sum of \code{props}. This method offers an efficient, 
   non-iterative alternative that satisfies the target covariance structure 
-  without rejection sampling.
+  without rejection sampling. If the classification mode weight matrix is 
+  provided, no eigendecomposition is used. Instead, the latent response is a 
+  linear combination of the columns of that matrix, where values in 
+  \code{corresp} are the coefficients. Because columns are not standardized, and
+  because correlations among columns are not taken into account, correlations 
+  between columns and class labels can differ from \code{corresp}. An error is 
+  returned if a class has no observations, which can occur when \code{props} 
+  contains values that are small relative to the number of observations.
   
   When \code{family = "gaussian"}, the function simulates a numeric response 
   instead of class labels. Component weights for the classification mode and the 
@@ -257,7 +270,10 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   are equal to \code{corresp}. An error is returned if the correlations in 
   \code{corresp} are impossible given the correlations among component weights. 
   Arguments \code{nclass}, \code{smethod}, \code{nreps}, \code{onreps}, and 
-  \code{props} are ignored.
+  \code{props} are ignored. 
+  
+  Arguments \code{smethod}, \code{nreps}, and \code{onreps} must contain valid
+  values even when they are ignored.
   
   The \code{technical} argument controls the probability distributions used to 
   simulate weights for different modes. Currently, \code{technical} is highly 
@@ -270,8 +286,8 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
   'dname' options: 'normal', 'uniform', 'gamma', 'beta', 'binomial', 'poisson', 
   'exponential', 'geometric', 'negbinomial', 'hypergeo', 'lognormal', and 
   'cauchy'. Additional arguments can be added to each inner list to parameterize 
-  the probability distribution being used. These arguments can be one of the 
-  following, for each distribution allowed: 
+  the probability distribution being used. Each of these arguments must be a 
+  single number and can be one of the following, for each distribution allowed: 
   
   For \code{dname = 'normal'}, allowed arguments are \code{mean} or 
   \code{sd} (i.e., function \code{rnorm} is called).
@@ -356,15 +372,17 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
    \item{Cmat}{
     Simulated C mode weights provided as a matrix with number of rows equal to 
     the third element of \code{arraydim} and with number of columns equal to 
-    the number of components \code{nfac}. If \code{Cmat} was supplied when
-    \code{modes = 4}, returns original \code{Cmat} instead of a simulated 
-    \code{Cmat}. Not provided when \code{modes = 2}.
+    the number of components \code{nfac}. If \code{Cmat} was supplied, returns 
+    original \code{Cmat} instead of a simulated \code{Cmat}. Not provided when 
+    \code{modes = 2}.
   }
    \item{Dmat}{
     Simulated D mode weights provided when \code{modes = 4}. Output is a matrix 
     with number of rows equal to the fourth element of \code{arraydim} and with 
-    number of columns equal to the number of components \code{nfac}. Not 
-    provided when \code{modes = 2} or when \code{modes = 3}.
+    number of columns equal to the number of components \code{nfac}. If 
+    \code{Dmat} was supplied, returns original \code{Dmat} instead of a 
+    simulated \code{Dmat}. Not provided when \code{modes = 2} or when 
+    \code{modes = 3}.
   }
   \item{Gmat}{
     Simulated G weights provided when \code{model = 'parafac2'}. Provided as 
@@ -379,18 +397,18 @@ simcpfa(arraydim = NULL, model = "parafac", nfac = 2, nclass = 2,
     \code{pf2num}. When \code{model = 'parafac'}, \code{Emat} is an object of 
     class 'array'. When \code{model = 'parafac2'}, \code{Emat} is an object of 
     class 'list'. When \code{model = 'pca'}, \code{Emat} is an object of 
-    class 'matrix'. 
+    class 'matrix'. If \code{Emat} was supplied, returns original \code{Emat} 
+    instead of a simulated \code{Emat}.
   }
 }
 \author{
-Matthew Asisgress <mattgress@protonmail.ch>
+Matthew A. Asisgress <mattgress@protonmail.ch>
 }
 \references{
 See help file for function \code{cpfa} for a list of references.
 }
 \examples{
 ########## Parafac2 example with 4-way array and multiclass response ##########
-\dontrun{
 # set seed for reproducibility
 set.seed(5)
 
@@ -416,10 +434,8 @@ cor(data$Dmat)
 # simulated class labels
 yproc <- as.numeric(data$y) - 1
 cor(data$Dmat, yproc)
-}
 
 ########## Parafac example with 3-way array and numeric response ##########
-\dontrun{
 # set seed for reproducibility
 set.seed(5)
 
@@ -434,5 +450,4 @@ data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2,
 # examine correlations between columns of classification mode matrix Cmat and
 # simulated numeric response
 cor(data$Cmat, data$y)
-}
 }

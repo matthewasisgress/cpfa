@@ -55,7 +55,9 @@ famcheck <-
       }
       if (length(unique(y)) < 2L) {
         stop("Input 'y' contains less than two unique labels. Need to provide \n
-             at least two unique labels.", call. = FALSE)
+             at least two unique labels. If using function 'cpfa', a training \n
+             split can lack a rare class. In that case, consider setting \n
+             input 'stratify' to TRUE.", call. = FALSE)
       }
       ylev <- length(levels(y))
       ylabels <- as.character(0:(ylev - 1))

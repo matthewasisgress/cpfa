@@ -2,4 +2,8 @@
 ^docs$
 ^pkgdown$
 ^\.github$
-^BUGS_AND_CHANGES\.md$
+^BUGS_AND_CHANGES\.(md|html)$
+^LICENSE$
+^README\.html$
+^cpfa-logo\.png$
+-Ex\.R$

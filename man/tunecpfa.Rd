@@ -27,9 +27,10 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 \item{x}{
   A three-way or four-way data array. For Parafac2, can be a list where each 
   element is a matrix or three-way array. Array or list must contain only real 
-  numbers. See note below. For PCA, can be a two-way matrix, a three-way array,
-  or a four-way array. If a three-way or four-way array for PCA, array is 
-  unfolded across all modes except the classification mode.
+  numbers, which cannot all be the same. See note below. For PCA, can be a 
+  two-way matrix, a three-way array, or a four-way array. If a three-way or 
+  four-way array for PCA, array is unfolded across all modes except the 
+  classification mode.
 } 
 \item{y}{
   For classification, a factor containing at least two unique class labels. 
@@ -62,8 +63,11 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   include penalized logistic regression (PLR); support vector machine (SVM); 
   random forest (RF); feed-forward neural network (NN); regularized 
   discriminant analysis (RDA); and gradient boosting machine (GBM). If none 
-  selected, default is to use all methods. When \code{family = "gaussian"}, RDA 
-  is not available, and default is to use the other five methods.
+  selected, default is to use all methods. For classification, a warning is 
+  given if RF or RDA is used with any other method (see argument \code{prior}). 
+  When \code{family = "gaussian"}, RDA is not available, and default is to use 
+  the other five methods. In this case, RDA is ignored with a warning if 
+  included with other methods.
 }
 \item{family}{
   Character value specifying binary classification (\code{family = "binomial"}),
@@ -79,13 +83,16 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   \describe{
   \item{alpha}{
   Values for penalized logistic regression alpha parameter; default is 
-  \code{alpha = seq(0, 1, length = 6)}. Must be numeric and contain only real 
-  numbers between 0 and 1, inclusive.
+  \code{alpha = seq(0, 1, length.out = 6)}. Must be numeric and contain only 
+  real numbers between 0 and 1, inclusive.
 }
   \item{lambda}{
   Optional user-supplied lambda sequence for \code{cv.glmnet} for penalized 
-  logistic regression. Default is NULL. When \code{family = "gaussian"}, values
-  apply to the standardized response (see Details).
+  logistic or penalized linear regression. Default is NULL. Must be numeric and 
+  contain only real numbers greater than or equal to 0. Must contain two or more 
+  different values when \code{nfolds} is 3 or greater. When 
+  \code{family = "gaussian"}, values apply to the standardized response (see 
+  Details).
 }
   \item{cost}{
   Values for support vector machine cost parameter; default is 
@@ -101,7 +108,8 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   Values for support vector machine epsilon parameter, which sets the width of 
   the zone within which errors are not penalized. Expressed in standard 
   deviations of the response; default is \code{epsilon = 0.1}. Must be numeric 
-  and greater than or equal to 0. Only used when \code{family = "gaussian"}.
+  and greater than or equal to 0. Values are skipped if they are so large that a
+  constant fits all observations. Only used when \code{family = "gaussian"}.
 }
   \item{ntree}{
   Values for random forest number of trees parameter; default is 
@@ -121,12 +129,12 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   \item{decay}{
   Values for neural network decay parameter; default is 
   \code{decay = c(0.001, 0.01, 0.1, 1, 2, 4, 8, 16)}. Must be numeric and 
-  contain only real numbers.
+  contain only real numbers greater than or equal to 0.
 }
   \item{rda.alpha}{
   Values for regularized discriminant analysis alpha parameter; default is 
-  \code{rda.alpha = seq(0, 0.999, length = 6)}. Must be numeric and contain 
-  only real numbers between 0 (inclusive) and 1 (exclusive).
+  \code{rda.alpha = seq(0, 0.999, length.out = 6)}. Must be numeric and 
+  contain only real numbers between 0 (inclusive) and 1 (exclusive).
 }
   \item{delta}{
   Values for regularized discriminant analysis delta parameter; default is 
@@ -157,9 +165,12 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 }
 \item{foldid}{
   Vector containing fold IDs for k-fold cross-validation. Must be of class 
-  integer. Should contain integers from 1 through the number of folds. If not 
-  provided, fold IDs are generated randomly for observations using integers of 
-  1 through the number of folds \code{nfolds}.
+  integer or numeric and contain integers from 1 through the number of folds. If 
+  not provided, fold IDs are generated randomly for observations using integers 
+  of 1 through the number of folds \code{nfolds}. For classification, if these
+  IDs would leave too few observations of a rare class to fit a model when one 
+  fold is left out, the observations of each class are spread across folds. For
+  regression, the same applies if only one value of the response would be left.
 }
 \item{prior}{
   Prior probabilities of class membership. If specified, the probabilities 
@@ -167,8 +178,10 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
   the observed class proportions for input \code{y} are used. Based on 
   \code{prior}, inverse probability weights are calculated to account for class 
   imbalance. Note that RF and RDA ignore \code{prior} and use uniform priors 
-  to handle imbalance. Must contain only positive numbers that sum to one. 
-  Ignored with a warning when \code{family = "gaussian"}.
+  to handle imbalance. As such, do not compare performance measures for RF or 
+  RDA to those for PLR, SVM, NN, or GBM as if all methods share the same cost 
+  settings. Must contain only positive numbers that sum to one. Ignored with a 
+  warning when \code{family = "gaussian"}.
 }
 \item{cmode}{
   Integer value of 1, 2, or 3 (or 4 if \code{x} is a four-way array) specifying 
@@ -185,7 +198,7 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 \item{cl}{
   Cluster for parallel computing, which is used when \code{parallel = TRUE}. 
   Note that if \code{parallel = TRUE} and \code{cl = NULL}, then the cluster 
-  is defined as \code{makeCluster(max(1L, detectCores() - 1L))}.
+  is defined as \code{makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))}.
 }
 \item{verbose}{
   If TRUE, progress is printed.
@@ -198,8 +211,9 @@ tunecpfa(x, y, z = NULL, model = c("parafac", "parafac2", "pca"), nfac = 1,
 }
 \item{pcarot}{
   Character indicating whether to apply a varimax rotation or leave PCA loadings
-  unrotated when \code{model} is set to \code{pca}. Ignored when \code{model} is
-  not \code{pca}. Defaults to \code{"unrotated"} if not specified.
+  unrotated when \code{model} is set to \code{pca}. Must be 
+  \code{"unrotated"} or \code{"varimax"}. Ignored when \code{model} is not 
+  \code{pca}. Defaults to \code{"unrotated"} if not specified.
 }
 \item{...}{
   Additional arguments to be passed to function \code{parafac} for fitting a 
@@ -221,18 +235,21 @@ network (NN); regularized discriminant analysis (RDA); and gradient boosting
 machine (GBM).
 
 Package \bold{glmnet} fits models for PLR. PLR tunes penalty parameter lambda 
-while the elastic net parameter alpha is set by the user (see the help file for 
-function \code{cv.glmnet} in package \bold{glmnet}). For SVM, package 
+and elastic net parameter alpha over values that the user can set (see the help 
+file for function \code{cv.glmnet} in package \bold{glmnet}). For SVM, package 
 \bold{e1071} is used with a radial basis kernel. Penalty parameter cost and 
 radial basis parameter gamma are used (see \code{svm} in package \bold{e1071}). 
-For RF, package \bold{randomForest} is used and implements Breiman's random 
-forest algorithm. The number of predictors sampled at each node split is set 
-at the default of sqrt(R), where R is the number of Parafac or Parafac2 
-components. Two tuning parameters allowed are ntree, the number of trees to 
-be grown, and nodesize, the minimum size of terminal nodes 
-(see \code{randomForest} in package \bold{randomForest}). For NN, package 
-\bold{nnet} fits a single-hidden-layer, feed-forward neural network model. 
-Penalty parameters size (i.e., number of hidden layer units) and decay 
+Because package \bold{e1071} scales predicted class probabilities to observed 
+class proportions, these probabilities are multiplied by inverse probability 
+weights based on \code{prior} and are then rescaled to sum to one. For RF, 
+package \bold{randomForest} is used and implements Breiman's random forest 
+algorithm. The number of predictors sampled at each node split is set at the 
+default of sqrt(R), where R is the number of model components plus the number 
+of additional features from argument \code{z}. Two tuning parameters allowed 
+are ntree, the number of trees to be grown, and nodesize, the minimum size of 
+terminal nodes (see \code{randomForest} in package \bold{randomForest}). For 
+NN, package \bold{nnet} fits a single-hidden-layer, feed-forward neural network 
+model. Penalty parameters size (i.e., number of hidden layer units) and decay 
 (i.e., weight decay) are used (see \bold{nnet}). For RDA, package \bold{rda} 
 fits a shrunken centroids regularized discriminant analysis model. Tuning 
 parameters include rda.alpha, the shrinkage penalty for the within-class 
@@ -240,12 +257,20 @@ covariance matrix, and delta, the shrinkage penalty of class centroids towards
 the overall dataset centroid. For GBM, package \bold{xgboost} fits a gradient 
 boosting machine model. Four tuning parameters are allowed: (1) eta, the 
 learning rate; (2) max.depth, the maximum tree depth; (3) subsample, the 
-fraction of samples per tree; and (4) nrounds, the number of boosting trees 
-to build.
+fraction of samples per tree; and (4) nrounds, the number of boosting trees to 
+build.
 
 For all six methods, k-fold cross-validation is implemented to tune 
 classification parameters where the number of folds is set by argument 
-\code{nfolds}.
+\code{nfolds}. Tuning parameters that minimize misclassification error are 
+selected, except for PLR, for which alpha and lambda minimize deviance, weighted
+by inverse probability weights. For PLR, minimizing misclassification error 
+tends to select large penalties, such that predicted class probabilities are too 
+similar across classes. For SVM, misclassification error is based on class 
+labels from package \bold{e1071}, which do not depend on predicted class 
+probabilities. Tuning parameters for SVM are skipped when predicted class 
+probabilities contradict these class labels, unless this occurs for all tuning 
+parameters.
 
 When \code{family = "gaussian"}, component weights are used to predict a numeric 
 response instead of class labels, and all methods except RDA are available. RDA
@@ -276,6 +301,14 @@ and is recommended when weights for that mode can be assumed to be non-negative.
 For example, use \code{const = c("uncons", "uncons", "nonneg")} for a three-way 
 array. A warning is given when weights for the last mode are not constrained to 
 be non-negative.
+
+For Parafac and Parafac2, constraints can cause all weights of a component to 
+become zero. In this case, function \code{parafac} or \code{parafac2} ends 
+before the model has converged, and estimated weights should not be interpreted. 
+This is more likely when a model has more components than the data support or 
+when \code{nstart} is small. A warning is given in this case, and output 
+\code{cflag} contains a value of 2. Consider fewer components, different 
+constraints, or a larger value for \code{nstart}.
 }
 \value{
 Returns an object of class \code{tunecpfa} with the following elements:
@@ -289,8 +322,10 @@ Returns an object of class \code{tunecpfa} with the following elements:
 }
 \item{kcv.error}{
   Data frame containing KCV misclassification error for optimal parameters for 
-  tuned classification methods. If \code{family = "gaussian"}, contains KCV mean 
-  squared error, in squared units of \code{y}.
+  tuned classification methods. Errors are averaged across folds, where each 
+  fold has the same weight. Errors are not weighted by class. If 
+  \code{family = "gaussian"}, contains KCV mean squared error, in squared units 
+  of \code{y}.
 }
 \item{est.time}{
   Data frame containing times for fitting the component model and for 
@@ -310,17 +345,20 @@ Returns an object of class \code{tunecpfa} with the following elements:
 \item{x}{
   Two-way matrix, or three-way or four-way data array or list used in argument 
   \code{x}. If \code{x} was a three-way or four-way array, and if \code{model}
-  was \code{pca}, returns the flattened two-way matrix.
+  was \code{pca}, returns the flattened two-way matrix. If \code{x} was a 
+  three-way or four-way array, and if \code{model} was \code{parafac2}, returns 
+  a list. If \code{cmode} was used to reshape \code{x}, returns the reshaped 
+  array or matrix (see note below).
 }
 \item{y}{
   Factor containing class labels used. Note that output \code{y} is recoded 
-  such that the input labels of \code{y} are converted to numeric integers 
-  from 0 through the number of levels, which are then applied as labels for 
-  output \code{y}. If \code{family = "gaussian"}, numeric vector containing the 
-  response used. 
+  such that the input labels of \code{y} are converted to numeric integers from 
+  0 through the number of levels minus one, which are then applied as labels 
+  for output \code{y}. If \code{family = "gaussian"}, numeric vector containing 
+  the response used. 
 }
 \item{z}{
-  Matrix containing additional features for classification.
+  Matrix containing additional features for classification or regression.
 }
 \item{Aweights}{
   List containing estimated A weights for each component model that was fit. For
@@ -332,8 +370,8 @@ Returns an object of class \code{tunecpfa} with the following elements:
 }
 \item{Cweights}{
   List containing estimated C weights for each Parafac or Parafac2 model that 
-  was fit. Null if input argument \code{x} was a three-way array or if 
-  \code{model} was \code{pca}.
+  was fit. Null if input argument \code{x} was a three-way array or a list of 
+  matrices, or if \code{model} was \code{pca}.
 }
 \item{Phi}{
   If \code{model = "parafac2"}, a list containing estimated \code{Phi} from 
@@ -347,6 +385,13 @@ Returns an object of class \code{tunecpfa} with the following elements:
   \code{model} was \code{pca}, contains the value used in input \code{pcarot}
   to indicate whether a rotation was applied to the solution.
 }
+\item{cflag}{
+  Named vector containing the convergence flag for each Parafac or Parafac2 
+  model that was fit. Value of '0' indicates that the model converged; value of 
+  '1' indicates that the maximum number of iterations was reached; and value of 
+  '2' indicates that the model ended abnormally due to a problem with 
+  constraints (see Details). NULL if \code{model} is \code{pca}.
+}
 \item{cmode}{
   Integer value of 1, 2, or 3 (or 4 if \code{x} is a four-way array) specifying 
   mode whose component weights were predictors for classification.
@@ -357,12 +402,12 @@ Returns an object of class \code{tunecpfa} with the following elements:
   whether regression was used (\code{family = "gaussian"}).
 }
 \item{xdim}{
-  Numeric value specifying number of levels for each mode of input \code{x}. 
-  If \code{model = "parafac2"}, the number of levels for the first mode is 
-  designated as \code{NA} because the number of levels can differ across levels 
-  of the last mode. If \code{model = "pca"} and if input \code{x} was a 3-way or 
-  4-way array, \code{xdim} contains the number of levels of the matrix that is 
-  the unfolded version of the input array.
+  Numeric vector specifying number of levels for each mode of output \code{x}. 
+  If \code{model = "parafac2"} and if input \code{x} was a list, the number of 
+  levels for the first mode is designated as \code{NA} because the number of 
+  levels can differ across levels of the last mode. If \code{model = "pca"} and 
+  if input \code{x} was a 3-way or 4-way array, \code{xdim} contains the number 
+  of levels of the matrix that is the unfolded version of the input array.
 }
 \item{lxdim}{
   Integer specifying the number of modes of the output \code{x}. Identical to 
@@ -371,29 +416,33 @@ Returns an object of class \code{tunecpfa} with the following elements:
   \code{lxdim} is 2.
 }
 \item{train.weights}{
-  List containing classification component weights for each fit Parafac or 
-  Parafac2 model, for possibly different numbers of components. The weights 
-  used to train classifiers.
+  List containing classification component weights for each fit Parafac, 
+  Parafac2, or PCA model, for possibly different numbers of components. The 
+  weights used to train classifiers. If \code{z} was provided, additional 
+  features follow the component weights.
 }
 \item{priorweights}{
   List containing three elements based on input \code{prior}: (1) \code{weight}, 
   inverse probability weights per observation, used to balance classes for PLR, 
   NN, and GBM; (2) \code{frac}, inverse probability weights per class, used to 
-  balance classes for SVM; and (3) \code{pricorrect}, uniform priors used to 
-  balance classes for RF and RDA. NULL if \code{family = "gaussian"}.
+  balance classes for SVM and to scale its predicted class probabilities; and 
+  (3) \code{pricorrect}, uniform priors used to balance classes for RF and RDA. 
+  NULL if \code{family = "gaussian"}.
 }
 \item{scenters}{
-  List containing center of the scale for each Parafac or Parafac2 model that 
-  was fit. Note that, for each component, estimated classification weights are 
-  mean-centered before being passed to classification methods. Returns 
-  \code{FALSE} if argument \code{compscale = FALSE}.
+  List containing center of the scale for each Parafac, Parafac2, or PCA model 
+  that was fit. Note that, for each component and for each feature in \code{z}, 
+  estimated classification weights are mean-centered before being passed to 
+  classification methods. Each list element is \code{FALSE} if argument 
+  \code{compscale = FALSE}.
 }
 \item{sscales}{
-  List containing standard deviation of the scale for each Parafac or Parafac2 
-  model that was fit. Note that, for each component, estimated classification 
-  weights are scaled to have a variance of 1 before being passed to 
-  classification methods. Returns \code{FALSE} if argument 
-  \code{compscale = FALSE}.
+  List containing standard deviation of the scale for each Parafac, Parafac2, or 
+  PCA model that was fit. Note that, for each component and for each feature in 
+  \code{z}, estimated classification weights are scaled to have a variance of 1 
+  before being passed to classification methods. Contains \code{Inf} for a 
+  component without variance, whose scaled weights are set to 0. Each list 
+  element is \code{FALSE} if argument \code{compscale = FALSE}.
 }
 \item{pcacenter}{
   Numeric vector containing centers for each feature used in PCA. NULL if 
@@ -405,6 +454,12 @@ Returns an object of class \code{tunecpfa} with the following elements:
 \item{yscale}{
   If \code{family = "gaussian"}, standard deviation of input \code{y}. 
   Otherwise, NULL.
+}
+\item{origdim}{
+  If \code{model = "pca"}, numeric vector specifying number of levels for each 
+  mode of input \code{x} as provided (i.e., before an array was unfolded or a 
+  matrix was transposed). Function \code{predict.tunecpfa} uses it to check the 
+  dimensions of new data. Otherwise, NULL.
 }
 }
 \note{
@@ -439,17 +494,14 @@ Chen, T., He, T., Benesty, M., Khotilovich, V., Tang, Y., Cho, H., Chen, K.,
 Mitchell, R., Cano, I., Zhou, T., Li, M., Xie, J., Lin, M., Geng, Y., Li, Y., 
 Yuan, J. (2025). xgboost: Extreme gradient boosting. R Package Version 1.7.9.1.
 
-Corporation, M. and Weston S (2022). doParallel: foreach parallel adaptor for 
-the 'parallel' package. R Package Version 1.0.17.
-
 Cortes, C. and Vapnik, V. (1995). Support-vector networks. Machine Learning, 
 20(3), 273-297.
 
-Friedman, J. H. (2001). Greedy function approximation: a gradient boosting 
-machine. Annals of Statistics, 29(5), 1189-1232.
-
 Friedman, J. H. (1989). Regularized discriminant analysis. Journal of the 
 American Statistical Association, 84(405), 165-175.
+
+Friedman, J. H. (2001). Greedy function approximation: a gradient boosting 
+machine. Annals of Statistics, 29(5), 1189-1232.
 
 Friedman, J., Hastie, T., and Tibshirani, R. (2010). Regularization paths for 
 generalized linear models via coordinate descent. Journal of Statistical 
@@ -486,11 +538,14 @@ Helwig, N. (2025). multiway: Component models for multi-way data. R Package
 Version 1.0-7.
 
 Liaw, A. and Wiener, M. (2002). Classification and regression by randomForest. 
-R News 2(3), 18--22.
+R News 2(3), 18-22.
 
 Meyer, D., Dimitriadou, E., Hornik, K., Weingessel, A., and Leisch, F. (2024). 
 e1071: Misc functions of the Department of Statistics, Probability Theory Group 
 (Formerly: E1071), TU Wien. R Package Version 1.7-16.
+
+Microsoft Corporation and Weston, S. (2022). doParallel: foreach parallel 
+adaptor for the 'parallel' package. R Package Version 1.0.17.
 
 Ripley, B. (1994). Neural networks and related methods for classification. 
 Journal of the Royal Statistical Society: Series B (Methodological), 56(3), 
@@ -506,7 +561,6 @@ Methodology), 67(2), 301-320.
 
 \examples{
 ########## Parafac example with 3-way array and binary response ##########
-\dontrun{
 # set seed and simulate a three-way array connected to a binary response
 set.seed(5)
 
@@ -526,7 +580,7 @@ data <- simcpfa(arraydim = c(11, 12, 100), model = "parafac", nfac = 3,
                 technical = techlist, smethod = "eigende")
                 
 # initialize
-alpha <- seq(0, 1, length = 2)
+alpha <- seq(0, 1, length.out = 2)
 gamma <- c(0, 0.01)
 cost <- c(1, 2)
 ntree <- c(100, 200)
@@ -561,10 +615,8 @@ tune.object <- tunecpfa(x = data$X, y = data$y, z = data$Cmat, model = model,
 
 # print tuning object
 tune.object
-}
 
 ########## Parafac example with 3-way array and numeric response ##########
-\dontrun{
 # set seed and simulate a three-way array connected to a numeric response
 set.seed(5)
 data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
@@ -584,5 +636,4 @@ tune.object <- tunecpfa(x = data$X, y = data$y, model = "parafac", nfac = 2,
 
 # print tuning object
 tune.object
-}
 }

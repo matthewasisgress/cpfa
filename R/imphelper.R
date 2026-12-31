@@ -1,7 +1,7 @@
 imphelper <- 
   function(w, method, opt.model, C.pred, nfac, threshold, storrows, family, 
            y, ytrain, ylab, opt.param, train.weights, ycenter = NULL, 
-           yscale = NULL) 
+           yscale = NULL, frac = NULL) 
 {
     lmethod <- length(method)
     num_classes <- length(levels(y))
@@ -30,8 +30,7 @@ imphelper <-
         colcount <- colcount + 1
       }
       if (family == "multinomial") {
-        vals <- predict(plr.fit, newx = C.pred.plr, type = type, 
-                        s = lambda.min, levels = plr.fit.class)
+        vals <- scorehelper(plr.fit, newx = C.pred.plr, s = lambda.min)
         storfac[, colcount] <- as.numeric((apply(vals, 1, which.max))) - 1
         colcount <- colcount + 1
       }
@@ -45,18 +44,13 @@ imphelper <-
     if ('2' %in% method) {
       svm.fit <- opt.model[[w]][[2]]
       if (family == "binomial") {
-        svm.prob <- attr(predict(svm.fit, C.pred, type = type,
-                                 probability = TRUE), "probabilities")
+        svm.prob <- svmhelper(svm.fit, C.pred, frac = frac)
         svm.prob <- svm.prob[, which(colnames(svm.prob) == "1")]
         storfac[, colcount] <- as.numeric(svm.prob > threshold)
         colcount <- colcount + 1
       }
       if (family == "multinomial") {
-        svm.prob <- attr(predict(svm.fit, C.pred, type = type, 
-                                 probability = TRUE), "probabilities")
-        sord <- cbind(1:ncol(svm.prob), as.numeric(colnames(svm.prob)) + 1)
-        svmord <- sord[order(sord[,2]), ]
-        svm.prob <- svm.prob[, svmord[, 1], drop = FALSE]
+        svm.prob <- svmhelper(svm.fit, C.pred, frac = frac)
         storfac[, colcount] <- as.numeric((apply(svm.prob, 1, which.max))) - 1
         colcount <- colcount + 1
       }
@@ -68,19 +62,21 @@ imphelper <-
     }
     if ('3' %in% method) {
       rf.fit <- opt.model[[w]][[3]]
+      C.pred.rf <- C.pred
+      colnames(C.pred.rf) <- NULL
       if (family == "binomial") {
-        rf.prob <- predict(rf.fit, C.pred, type = "prob")
+        rf.prob <- predict(rf.fit, C.pred.rf, type = "prob")
         rf.prob <- rf.prob[, which(colnames(rf.prob) == "1")]
         storfac[, colcount] <- as.numeric(rf.prob > threshold)
         colcount <- colcount + 1
       }
       if (family == "multinomial") {
-        rf.prob <- predict(rf.fit, C.pred, type = "prob")
+        rf.prob <- predict(rf.fit, C.pred.rf, type = "prob")
         storfac[, colcount] <- as.numeric((apply(rf.prob, 1, which.max))) - 1
         colcount <- colcount + 1
       }
       if (family == "gaussian") {
-        rf.pred <- as.numeric(predict(rf.fit, C.pred, type = "response"))
+        rf.pred <- as.numeric(predict(rf.fit, C.pred.rf, type = "response"))
         storfac[, colcount] <- rf.pred * yscale + ycenter
         colcount <- colcount + 1
       }
@@ -107,9 +103,8 @@ imphelper <-
     if ('5' %in% method) {
       rda.fit <- opt.model[[w]][[5]]
       if (family == "binomial") {
-        rda.prob <- predict(rda.fit, x = t(train.weights), 
-                            y = as.numeric(ytrain) - 1, 
-                            xnew = t(C.pred), type = "posterior")
+        rda.prob <- scorehelper(rda.fit, newx = C.pred, x = train.weights, 
+                                y = as.numeric(ytrain) - 1)
         rda.prob <- matrix(rda.prob, ncol = num_classes)
         colnames(rda.prob) <- c(0, 1)
         rda.prob <- rda.prob[, which(colnames(rda.prob) == "1")]
@@ -117,9 +112,8 @@ imphelper <-
         colcount <- colcount + 1
       }
       if (family == "multinomial") {
-        rda.prob <- predict(rda.fit, x = t(train.weights), 
-                            y = as.numeric(ytrain) - 1, 
-                            xnew = t(C.pred), type = "posterior")
+        rda.prob <- scorehelper(rda.fit, newx = C.pred, x = train.weights, 
+                                y = as.numeric(ytrain) - 1)
         rda.prob <- matrix(rda.prob, ncol = num_classes)
         storfac[, colcount] <- as.numeric((apply(rda.prob, 1, which.max))) - 1
         colcount <- colcount + 1
@@ -127,7 +121,7 @@ imphelper <-
     }
     if ('6' %in% method) {
       gbm.fit <- opt.model[[w]][[6]]
-      xgdata <- xgb.DMatrix(data = C.pred)
+      xgdata <- xgb.DMatrix(data = C.pred, nthread = 1)
       if (family == "binomial") {
         gbm.pred <- predict(gbm.fit, xgdata)
         storfac[, colcount] <- as.numeric(gbm.pred > threshold)       

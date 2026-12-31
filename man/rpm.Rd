@@ -13,11 +13,11 @@ rpm(x, y)
 \arguments{
 \item{x}{
   Known values of the response of class numeric or integer. Cannot contain 
-  missing values.
+  missing or infinite values.
 }
 \item{y}{
   Predicted values of the response of class numeric or integer. Must have the 
-  same length as input \code{x}. Cannot contain missing values.
+  same length as input \code{x}. Cannot contain missing or infinite values.
 }
 }
 \details{

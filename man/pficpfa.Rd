@@ -31,8 +31,9 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
   conditioning model to predict a given feature using all other features. Then, 
   randomly shuffles the model's residuals. Reconstructs a given feature as the
   sum of its predicted values and shuffled residuals. Calculates PFI using this 
-  reconstructed feature, which is a conditional calculation. Defaults to 
-  \code{marginal}.
+  reconstructed feature, which is a conditional calculation. If a component 
+  model has only one feature, marginal PFI is calculated for this model, with a 
+  warning. Defaults to \code{"marginal"}.
 }
 \item{conditional.model}{
   Character indicating the conditioning model to use when 
@@ -73,8 +74,8 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
   used to remove replications for component models from \code{object} based on 
   the values of \code{tccb}. For example, if \code{safealign.stat = "median"},
   for each component model and for \code{safealign.threshold = 0.9}, 
-  any replications with a median \code{tccb} value below \code{0.9} are removed
-  from feature importance calculations. Defaults to 0.9.
+  any replications with a median \code{tccb} value of \code{0.9} or below are 
+  removed from feature importance calculations. Defaults to 0.9.
 }
 \item{parallel}{
   Logical indicating if parallel computing should be implemented. Defaults to 
@@ -83,35 +84,44 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
 \item{cl}{
   Cluster for parallel computing, which is used when \code{parallel = TRUE}. 
   Note that if \code{parallel = TRUE} and \code{cl = NULL}, then the cluster 
-  is defined as \code{makeCluster(max(1L, detectCores() - 1L))}.
+  is defined as \code{makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))}.
 }
 }
 \details{
   Function \code{pficpfa} measures each feature's contribution to 
-  classification performance via permutation feature importance (PFI). The 
-  function requires a \code{'wrapcpfa'} object from the function \code{cpfa} 
-  where argument \code{align = TRUE}. For each replication and component model, 
-  the predicted weight matrix (consisting of components first, then features 
-  from argument \code{z} in \code{cpfa}) contains the features. Each feature is 
-  permuted \code{nshuffles} times; the importance is the resulting change in 
-  each performance measure, averaged over permutations. The change is calculated 
-  as the measure before permutation minus the measure after permutation. Thus, 
-  for measures where higher is better (e.g., \code{acc} or \code{rsq}), an 
+  classification or regression performance via permutation feature importance 
+  (PFI). The function requires a \code{'wrapcpfa'} object from the function 
+  \code{cpfa} where argument \code{align = TRUE}. As such, \code{pficpfa} 
+  cannot be used when \code{model} was \code{"pca"}, for which alignment is not 
+  implemented. For each replication and component model, the predicted weight 
+  matrix (consisting of components first, then features from argument \code{z} 
+  in \code{cpfa}) contains the features. Each feature is permuted 
+  \code{nshuffles} times; the importance is the
+  resulting change in each performance measure, averaged over permutations for 
+  which the measure is defined (i.e., not NaN). The change is calculated as the 
+  measure before permutation minus the measure after permutation. Thus, for 
+  measures where higher is better (e.g., \code{acc} or \code{rsq}), an 
   important feature has a positive importance. For measures where lower is 
   better (e.g., \code{err} or \code{rmse}), it has a negative importance. When 
   \code{type = "marginal"}, the feature is permuted directly, corresponding to 
   the feature importance of Breiman (2001). When \code{type = "conditional"}, a 
   conditioning model (ridge regression or random forest) predicts the feature 
   from the others; and the model's residuals are permuted and added back to the 
-  fitted values, preserving the feature's dependence on other features (for more 
-  information, see Huang, 2025, and O'Gorman, 2005). When 
-  \code{safealign = TRUE}, replications are screened per component model 
-  using the Tucker congruence coefficients in \code{object$tccb}: replications
-  whose \code{safealign.stat} value does not exceed \code{safealign.threshold} 
-  are excluded. When \code{parallel = TRUE}, parallel computing is used; 
-  otherwise, sequential computing is used. When function \code{cpfa} was used 
-  with \code{family = "gaussian"}, importance is calculated in the same way 
-  using regression performance measures.
+  fitted values, preserving the feature's dependence on other features (for 
+  more information, see Huang, 2025, and O'Gorman, 2005). When 
+  \code{safealign = TRUE}, replications are screened per component model using 
+  the Tucker congruence coefficients in \code{object$tccb}: replications whose 
+  \code{safealign.stat} value does not exceed \code{safealign.threshold} are 
+  excluded. The replication to which all others were aligned (see output 
+  \code{targetmod} in the help file for function \code{cpfa}) is always 
+  included if at least one other replication is included. When \code{nfac} is 
+  1, all replications are included because no alignment is needed. When 
+  \code{parallel = TRUE}, parallel computing is used; otherwise, sequential 
+  computing is used. When function \code{cpfa} was used with 
+  \code{family = "gaussian"}, importance is calculated in the same way using 
+  regression performance measures. In this case, importance for \code{rmse}, 
+  \code{mae}, and \code{mdae} is in units of the response, while importance for 
+  \code{mse} is in squared units of the response.
 }
 \value{
   Returns a data frame containing the following nine variables: (1) nfac, a 
@@ -129,7 +139,7 @@ pficpfa(object, nshuffles = 10, type = c("marginal", "conditional"),
   available for calculating feature importance after removing replications via 
   \code{safealign}; and (9) nvalid, an integer indicating the actual number of 
   replications used for the calculation after removing any replications 
-  resulting in NaN.
+  resulting in NaN or NA.
 }
 \author{
 Matthew A. Asisgress <mattgress@protonmail.ch>
@@ -146,7 +156,8 @@ and Computation, 34(4), 895-908.
 }
 \examples{
 ########## Parafac2 example with 4-way array and multiclass response ##########
-\dontrun{
+\donttest{
+# this example takes longer than five seconds
 # set seed
 set.seed(5)
 
@@ -166,14 +177,14 @@ data <- simcpfa(arraydim = c(10, 11, 12, 100), model = "parafac2", nfac = 3,
                 technical = techlist, smethod = "eigende")
 
 # initialize
-alpha <- seq(0, 1, length = 20)
+alpha <- seq(0, 1, length.out = 20)
 gamma <- c(0, 1)
 cost <- c(0.1, 5)
 ntree <- c(200, 300)
 nodesize <- c(1, 2)
 size <- c(1, 2)
 decay <- c(0, 1)
-rda.alpha <- seq(0.1, 0.9, length = 2)
+rda.alpha <- seq(0.1, 0.9, length.out = 2)
 delta <- c(0.1, 2)
 eta <- c(0.3, 0.7)
 max.depth <- c(1, 2)
@@ -205,4 +216,39 @@ output <- cpfa(x = data$X, y = data$y, model = model, nfac = 3,
 # calculate permutation feature importance for output
 pfistats <- pficpfa(output, nshuffles = 5, type = "marginal", safealign = FALSE)
 }
+
+########## Parafac example with 3-way array and numeric response ##########
+# set seed
+set.seed(5)
+
+# define target correlation matrix for columns of C mode weights matrix
+cormat <- matrix(c(1, .3, .3, 1), nrow = 2, ncol = 2)
+
+# simulate a three-way array connected to a numeric response
+data <- simcpfa(arraydim = c(10, 11, 100), model = "parafac", nfac = 2, 
+                corresp = c(.7, .3), modes = 3, corrpred = cormat, 
+                family = "gaussian")
+
+# initialize
+alpha <- seq(0, 1, length.out = 6)
+gamma <- c(0.01, 0.1)
+cost <- c(1, 4)
+epsilon <- c(0.1, 0.3)
+method <- c("PLR", "SVM")
+parameters <- list(alpha = alpha, gamma = gamma, cost = cost, 
+                   epsilon = epsilon)
+
+# fit Parafac model and use third mode weights to tune regression methods, to 
+# predict the response, and to return performance measures pooled across 
+# multiple train-test splits
+output <- cpfa(x = data$X, y = data$y, model = "parafac", nfac = 2, 
+               nrep = 5, ratio = 0.8, nfolds = 5, method = method, 
+               family = "gaussian", parameters = parameters, align = TRUE, 
+               type.out = "descriptives", parallel = FALSE, nstart = 5)
+
+# calculate permutation feature importance for output
+pfistats <- pficpfa(output, nshuffles = 5, type = "marginal", safealign = FALSE)
+
+# print importance for root mean squared error
+pfistats[which(pfistats$metric == "rmse"), ]
 }

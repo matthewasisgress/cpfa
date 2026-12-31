@@ -1,9 +1,7 @@
 signcheck <- 
   function(constraint) 
 {
-    nonnegs <- c("nonneg", "pernon", "smonon", "smpeno", "ortnon", "monnon", 
-                 "mosmno", "uninon", "unpeno", "unsmno", "unsmpn")
-    if ((length(constraint) == 1L) && (!(constraint %in% nonnegs))) {
+    if ((length(constraint) == 1L) && (!(nonnegcheck(constraint)))) {
       signmessage <- "Input 'model' was 'parafac2', but weights for the last \n
               mode were not constrained to be non-negative. Without this \n
               constraint, the signs of these weights are arbitrary for each \n

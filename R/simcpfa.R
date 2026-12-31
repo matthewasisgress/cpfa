@@ -27,7 +27,8 @@ simcpfa <-
       warning("Input 'modes' was NULL. 'modes' was set to 3.")
       modes <- 3
     }
-    if (!(smethod %in% c("logistic", "eigende"))) {
+    if ((!(is.character(smethod))) || (length(smethod) != 1L) || 
+        (!(smethod %in% c("logistic", "eigende")))) {
       stop("Input 'smethod' must be either 'logistic' or 'eigende'.")
     }
     numcheck(modes)
@@ -49,6 +50,9 @@ simcpfa <-
     if ((length(props) != nclass) || (!(is.numeric(props)))) {
       stop("Input 'props' must be a numeric vector of length equal to \n 
            'nclass'.")
+    }
+    if (!(all(is.finite(props)))) {
+      stop("Input 'props' must contain only finite numbers.")
     }
     if (abs(sum(props) - 1) > 1e-8) {stop("Input 'props' must sum to 1.")}
     if (any(props <= 0) || any(props >= 1)) {
@@ -154,10 +158,14 @@ simcpfa <-
     if (model == "parafac2") {
       if (is.null(pf2num)) {
         if (!(is.null(Amat))) {
-          if (length(Amat) != n) {
+          if ((!(is.list(Amat))) || (length(Amat) != n)) {
             stop(sprintf("When model = 'parafac2' and pf2num = NULL, 'Amat' \n 
                          must be a list of length %d (the last element of \n 
                          input 'arraydim').", n))
+          }
+          if (!(all(vapply(Amat, is.matrix, logical(1))))) {
+            stop("When model = 'parafac2' and pf2num = NULL, each element of \n
+                 'Amat' must be a matrix.")
           }
           pf2num <- vapply(Amat, nrow, integer(1))
         } else {
@@ -286,6 +294,9 @@ simcpfa <-
         if (!(is.numeric(Amat))) {
           stop("Input 'Amat', when provided, must be numeric.")
         }
+        if (!(all(is.finite(Amat)))) {
+          stop("Input 'Amat', when provided, must contain only finite numbers.")
+        }
       } else {
         if (!(is.list(Amat))) {
           stop("Input 'Amat', when provided and when model = 'parafac2', must \n
@@ -310,6 +321,12 @@ simcpfa <-
                           Provide a matrix with at least two rows for all \n
                           elements of 'Amat' when model = 'parafac2' and \n 
                           when 'Amat' is provided.", i))
+           }
+           if (nrow(Amat[[i]]) < nfac) {
+             stop(sprintf("Element %d of 'Amat' has fewer rows than input \n
+                          'nfac'. Provide a matrix with at least 'nfac' rows \n
+                          for all elements of 'Amat' when model = 'parafac2' \n
+                          and when 'Amat' is provided.", i))
            }
            if (nrow(Amat[[i]]) != pf2num[i]) {
              stop(sprintf("Element %d of 'Amat' has number of rows not equal \n
@@ -356,6 +373,9 @@ simcpfa <-
         if (!(is.numeric(Emat))) {
           stop("Input 'Emat', when provided, must be numeric.")
         }
+        if (!(all(is.finite(Emat)))) {
+          stop("Input 'Emat', when provided, must contain only finite numbers.")
+        }
       } else if (model == "pca") {
         if (!(is.matrix(Emat))) {
           stop("Input 'Emat' must be a matrix when provided and when \n 
@@ -367,6 +387,9 @@ simcpfa <-
         }
         if (!(is.numeric(Emat))) {
           stop("Input 'Emat', when provided, must be numeric.")
+        }
+        if (!(all(is.finite(Emat)))) {
+          stop("Input 'Emat', when provided, must contain only finite numbers.")
         }
       } else {
         if (!(is.list(Emat))) {
@@ -557,7 +580,8 @@ simcpfa <-
         }
       } else {
         Dmat <- NULL
-        warning("Input 'Dmat' was provided but was ignored because modes = 3.")
+        warning(sprintf("Input 'Dmat' was provided but was ignored because \n
+                        modes = %d.", modes))
       }
     }
     if (model %in% c("parafac", "pca")) {
@@ -618,7 +642,7 @@ simcpfa <-
     } else {
       distnam <- finnam; disttech <- fintech; distmodes <- finlets
     }
-    if (!(nclass < n)) {
+    if ((gauss == FALSE) && (!(nclass < n))) {
       stop("Input 'nclass' has more classes than the number of observations.")
     }
     storXout <- storYout <- NULL; stordatout <- Inf; warnflag <- FALSE; 
@@ -703,6 +727,7 @@ simcpfa <-
                 }
               }
               linpred <- scale(Xq %*% beta) + qlogis(props[2])
+              if (!(all(is.finite(linpred)))) {warnflag <- TRUE; next}
               pro <- 1 / (1 + exp(-linpred))
               Y <- rbinom(n, 1, pro)
             } else {
@@ -717,16 +742,17 @@ simcpfa <-
                 }
               }
               linpred <- scale(Xq %*% beta)
+              if (!(all(is.finite(linpred)))) {warnflag <- TRUE; next}
               linpred <- sweep(linpred, 2, log(props), "+")
               pro <- t(apply(linpred, 1, function(x) exp(x) / sum(exp(x))))
               Y <- apply(pro, 1, function(p) sample(1:nclass, 
                                                     size = 1, prob = p)) - 1
             }
-            if (length(unique(Y)) == 1) {warnflag <- TRUE; next}
+            if (length(unique(Y)) < nclass) {warnflag <- TRUE; next}
             outcome <- sum(abs(corresp - cor(Xq, Y)))
             simdat <- list(outcome = outcome, Y = Y, Xq = Xq)
             outdat <- simdat$outcome
-            if (outdat < stordat) {
+            if (isTRUE(outdat < stordat)) {
               stordat <- outdat; storY <- simdat$Y; storX <- simdat$Xq
               bbest <- beta
             }
@@ -738,7 +764,7 @@ simcpfa <-
          }
       }
     } else {
-      cumprobs <- c(0, cumsum(props))
+      cumprobs <- c(0, cumsum(props)[-nclass], 1)
       if (cmodesup == TRUE) {
         if (modes == 2) {
           storXout <- Bmat
@@ -748,7 +774,12 @@ simcpfa <-
           storXout <- Dmat
         }
         betasim <- matrix(corresp, ncol = 1) 
-        linpred <- scale(storXout %*% betasim)
+        linpred <- storXout %*% betasim
+        if (sd(linpred) > (1e-8 * max(abs(linpred)))) {
+          linpred <- scale(linpred)
+        } else {
+          linpred <- 0 * linpred
+        }
         linpred <- linpred + rnorm(length(linpred), mean = 0, sd = 1e-8)
         breaks <- quantile(linpred, probs = cumprobs)
         if (any(duplicated(breaks))) {breaks <- unique(breaks)} 
@@ -776,11 +807,17 @@ simcpfa <-
         storYout <- matrix(as.integer(cut(ylat, breaks = breaks, 
                                           include.lowest = TRUE)) - 1, ncol = 1)
       }
+      if (length(unique(as.vector(storYout))) < nclass) {
+        stop("At least one class had no observations. Values in input 'props' \n
+             are too small for the number of observations. Consider more \n
+             observations or larger values in 'props'.")
+      }
     }
-    if (warnflag == TRUE) warning("At least one simulation had zero variance \n
-                                  in outcome.")
-    if (is.null(storXout)) stop("Component weights were not simulated.")
-    if (is.null(storYout)) {
+    if (warnflag == TRUE) {
+      warning("At least one simulation had zero variance in outcome or did \n
+              not contain all classes. These simulations were ignored.")
+    }
+    if ((is.null(storXout)) || (is.null(storYout))) {
       stop("Failed to simulate class labels after 'nreps' attempts. Check for \n 
            extreme values in 'props' or for impossible target correlations \n 
            in 'corresp'.")

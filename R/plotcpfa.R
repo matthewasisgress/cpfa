@@ -16,8 +16,7 @@ plotcpfa <-
       if (is.null(cmeasure)) {cmeasure <- "acc"}
     }
     cmeasure <- tolower(cmeasure)
-    ctype <- sum(cmeasures %in% cmeasure)
-    if (ctype != 1) {
+    if ((length(cmeasure) != 1L) || (!(cmeasure %in% cmeasures))) {
       stop("Input 'cmeasure' must contain a single acceptable value. See help \n
            file for acceptable values.")
     }
@@ -28,9 +27,20 @@ plotcpfa <-
       stop("Input 'object' does not contain input data 'x' because argument \n
            'light' was TRUE in function 'cpfa'. Plots cannot be created.")
     }
+    if (model != "pca") {
+      if (is.null(scale.remode) != is.null(scale.abmode)) {
+        stop("Inputs 'scale.remode' and 'scale.abmode' must be supplied \n
+             together.")
+      }
+      if (is.null(sign.remode) != is.null(sign.abmode)) {
+        stop("Inputs 'sign.remode' and 'sign.abmode' must be supplied \n
+             together.")
+      }
+    }
     lxdim <- object$lxdim
     flattened <- object$flattened
     if (!(is.null(cmode))) {
+      numcheck(cmode)
       if (model == "parafac") {
         if (!(cmode %in% (1:lxdim))) {
           stop("Input 'cmode' must be 1, 2, or 3 (or 4 if 'x' is four-way).")
@@ -41,12 +51,9 @@ plotcpfa <-
       } 
       if (model == "pca") {
         if (flattened == TRUE) {
-          if (cmode > 2L) {
-            warning("New input 'cmode' is greater than 2, but original input \n
-                    'x' in function 'cpfa' was a 3-way or 4-way array. \n
-                    Because 'x' was an array, it was flattened to a 2-way \n
-                    matrix. Thus, new 'cmode' is ignored.")
-          }
+          warning("Input 'cmode' is ignored when 'model = pca' and when \n
+                  original input 'x' in function 'cpfa' was a 3-way or 4-way \n
+                  array, because 'x' was flattened to a 2-way matrix.")
         } else {
           if (!(cmode %in% (1:lxdim))) {
             stop("Input 'cmode' must be 1 or 2 when model was 'pca'.")
@@ -56,6 +63,10 @@ plotcpfa <-
             X <- t(X)
           }
         }
+      }
+      if (model == "parafac2") {
+        warning("Input 'cmode' is ignored when 'model = parafac2'. Last mode \n
+                is classification mode by default.")
       }
     } else {
       if (model == "parafac") {
@@ -84,6 +95,10 @@ plotcpfa <-
       stop("For selected 'cmeasure', all values are 'NA'. Plots cannot be \n
            created. Consider checking output from function 'cpfa'.")
     }
+    if (length(unique(object$nfac)) > 1L) {
+      costcheck(method = toupper(object$method), family = object$family, 
+                input = "object")
+    }
     lowisbest <- c("err", "fpr", "fnr", "fdr", "fom", "mse", "rmse", "mae",
                    "mdae")
     if (cmeasure %in% lowisbest) {
@@ -105,7 +120,7 @@ plotcpfa <-
     mapstor <- vector("list", 3)
     if (parallel == TRUE) {
       if (is.null(cl)) {
-        cl <- makeCluster(max(1L, detectCores() - 1L))
+        cl <- makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))
         on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
       }
       ce <- clusterEvalQ(cl, library(multiway))
@@ -115,6 +130,7 @@ plotcpfa <-
     if (model == "parafac") {
       pfac <- parafac(X = X, nfac = nfac.opt, const = const, cl = cl, 
                       parallel = parallel, ...)
+      flagcheck(pfac$cflag, model, nfac.opt)
       if ((!(is.null(scale.remode))) && (!(is.null(scale.abmode)))) {
         pfac <- rescale(pfac, mode = scale.remode, newscale = newscales, 
                         absorb = scale.abmode)
@@ -133,6 +149,7 @@ plotcpfa <-
     } else if (model == "parafac2") {
       pfac <- parafac2(X = X, nfac = nfac.opt, const = const, cl = cl, 
                        parallel = parallel, ...)
+      flagcheck(pfac$cflag, model, nfac.opt)
       if ((!(is.null(scale.remode))) && (!(is.null(scale.abmode)))) {
         pfac <- rescale(pfac, mode = scale.remode, newscale = newscales, 
                         absorb = scale.abmode)
@@ -169,7 +186,8 @@ plotcpfa <-
     plotlabels <- c("A Weights", "B Weights", "C Weights")
     plotlabels2 <- c(plotlabels, "D Weights")
     palette_colors <- colorRampPalette(c("red", "white", "green"))(50)
-    par(mfrow = c(1, 1))
+    op <- par(mfrow = c(1, 1))
+    on.exit(par(op), add = TRUE)
     for (i in 1:3) {
        if (!(is.null(mapstor[[i]]))) {
          mat <- as.matrix(mapstor[[i]])

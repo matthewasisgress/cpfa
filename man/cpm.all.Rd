@@ -4,24 +4,27 @@
 Wrapper for Calculating Classification Performance Measures
 }
 \description{
-Applies function \code{cpm} to multiple sets of class labels. Each set of class 
-labels is evaluated against the same set of predicted labels. Works with output 
-from function \code{predict.tunecpfa} and calculates classification performance 
-measures for multiple classifiers or numbers of components.
+Applies function \code{cpm} to multiple sets of predicted class labels. Each set
+of predicted labels is evaluated against the same set of known labels. Works 
+with output from function \code{predict.tunecpfa} and calculates classification 
+performance measures for multiple classifiers or numbers of components.
 }
 \usage{
 cpm.all(x, y, ...)
 }
 \arguments{
 \item{x}{
-  A data frame where each column contains a set of class labels of class 
-  numeric, factor, or integer. If a set is of class factor, that set is 
+  A data frame where each column contains a set of predicted class labels of 
+  class numeric, factor, or integer. If a set is of class factor, that set is 
   converted to class integer in the order of factor levels with integers 
   beginning at 0 (i.e., for binary classification, factor levels become 0 and 
-  1; for multiclass, levels become 0, 1, 2, etc.). 
+  1; for multiclass, levels become 0, 1, 2, etc.), unless factor levels match 
+  the labels in \code{y} (see Details section of the help file for \code{cpm}).
+  Column names must be unique. Cannot contain missing or infinite values.
 }
 \item{y}{
-  Class labels of class numeric.
+  Known class labels of class numeric or integer. Cannot contain missing or 
+  infinite values.
 }
 \item{...}{
   Additional arguments passed to function \code{cpm} for calculating 
@@ -51,11 +54,10 @@ measures for classification tasks. Information Processing and Management,
 45(4), 427-437.
 }
 \author{
-Matthew Asisgress <mattgress@protonmail.ch>
+Matthew A. Asisgress <mattgress@protonmail.ch>
 }
 \examples{
 ########## Parafac example with 3-way array and binary response ##########
-\dontrun{
 # set seed and simulate a three-way array related to a binary response
 set.seed(5)
 
@@ -75,7 +77,7 @@ data <- simcpfa(arraydim = c(11, 12, 100), model = "parafac", nfac = 3,
                 technical = techlist, smethod = "eigende")
 
 # initialize
-alpha <- seq(0, 1, length = 2)
+alpha <- seq(0, 1, length.out = 2)
 gamma <- c(0, 0.01)
 cost <- c(1, 2)
 method <- c("PLR", "SVM")
@@ -105,5 +107,4 @@ evalmeasure <- cpm.all(x = predict.labels, y = yproc)
 
 # print performance measures
 evalmeasure
-}
 }

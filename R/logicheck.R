@@ -10,4 +10,7 @@ logicheck <-
       stop(sprintf("Input '%s' must be of class 'logical'.", argnam), 
            call. = FALSE)
     }
+    if (is.na(argu)) {
+      stop(sprintf("Input '%s' cannot be NA.", argnam), call. = FALSE)
+    }
 }

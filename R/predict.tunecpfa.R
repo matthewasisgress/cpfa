@@ -11,6 +11,15 @@ predict.tunecpfa <-
     cmode <- object$cmode
     oyold <- object$y
     zout <- object$z
+    olddim <- newdim <- object$origdim
+    byname <- function(new, old) {
+      ids <- match(colnames(old), colnames(new))
+      if ((length(ids) != ncol(new)) || (any(is.na(ids))) || 
+          (any(duplicated(ids)))) {
+        return(new)
+      }
+      return(new[, ids, drop = FALSE])
+    }
     if (is.null(newdata)) {
       newdata <- object$x
       xdim <- object$xdim
@@ -20,6 +29,16 @@ predict.tunecpfa <-
       skippy <- FALSE
     }
     if (!(skippy)) {
+      if (typeof(newdata) %in% c("character", "complex", "raw")) {
+        stop("Input 'newdata' must be numeric.")
+      }
+      newdim <- dim(newdata)
+      if ((is.array(newdata)) && (length(newdata) == 0L)) {
+        nobs <- dim(newdata)[if (is.null(cmode)) 1 else cmode]
+        if ((model != "pca") || (isTRUE(nobs == 0L))) {
+          stop("Input 'newdata' must contain at least one observation.")
+        }
+      }
       if (is.array(newdata) && (!is.matrix(newdata)) && 
           (model %in% c("parafac", "pca"))) {
         xdim <- dim(newdata)                                                            
@@ -41,6 +60,10 @@ predict.tunecpfa <-
             xdim <- dim(newdata)
           }
         } else {
+          if (cmode > lxdim) {
+            stop("Input 'newdata' must have the same number of modes as the \n
+                 data used in 'object'.")
+          }
           modeval <- 1:lxdim
           mode.re <- c(cmode, modeval[-cmode])
           newdata <- matrix(aperm(newdata, mode.re), nrow = xdim[cmode])
@@ -60,21 +83,18 @@ predict.tunecpfa <-
         if (any(is.na(newdata))) {
           stop("Input 'newdata' cannot contain missing values.")
         }
-        if (lxdim == 3L) {
-          storlist <- vector("list", xdim[3])
-          for (k in 1:xdim[3]) {storlist[[k]] <- newdata[, , k]}
-        } else {
-          storlist <- vector("list", xdim[4])
-          for (k in 1:xdim[4]) {storlist[[k]] <- newdata[, , , k]}
+        storlist <- vector("list", xdim[lxdim])
+        for (k in 1:xdim[lxdim]) {
+           slab <- if (lxdim == 3L) newdata[, , k] else newdata[, , , k]
+           if (any(xdim[-lxdim] == 1)) {dim(slab) <- xdim[-lxdim]}
+           storlist[[k]] <- slab
         }
         newdata <- storlist
         rm(storlist)
       } else if (is.list(newdata) && (model == "parafac2")) {
+        listcheck(newdata)
         xdim1 <- dim(newdata[[1]])
         lxdim <- length(xdim1) + 1L
-        if (!((lxdim == 3L) || (lxdim == 4L))) {
-          stop("Input 'newdata' must be a list of matrices or 3-way arrays.")
-        }
         if (any(as.logical(lapply(newdata, 
                                   function(a){return(any(is.nan(a)))})))) {
           stop("Input 'newdata' cannot contain NaN values")
@@ -132,8 +152,8 @@ predict.tunecpfa <-
         }
         if (!(is.null(cmode))) {
           if (!(cmode %in% (1:lxdim))) {
-            stop("Input 'cmode' must be 1 or 2 when model is 'pca' and when \n
-                 'newdata' is of class 'matrix'.")
+            stop("Input 'newdata' must have the same number of modes as the \n
+                 data used in 'object'.")
           }
           if (cmode == 1) {
             newdata <- newdata
@@ -151,6 +171,11 @@ predict.tunecpfa <-
              of class 'list' for 'parafac2', and can be of class 'matrix' for \n
              'pca'. Else, input 'newdata' cannot be of a different class.")
       }
+    }
+    if (((model != "pca") && (lxdim != object$lxdim)) || 
+        ((!(is.null(olddim))) && (length(newdim) != length(olddim)))) {
+      stop("Input 'newdata' must have the same number of modes as the data \n
+           used in 'object'.")
     }
     if (model == "parafac") {
       if (xdim[1] != xold.dim[1]) {
@@ -183,6 +208,11 @@ predict.tunecpfa <-
         stop("Number of variables of input 'newdata' must match number of \n 
              variables used in 'object'.")
       }
+      if (any(newdim[-cmode] != olddim[-cmode])) {
+        stop("Input 'newdata' must have the same number of levels as the data \n
+             used in 'object' for each mode except the classification mode.")
+      }
+      newdata <- byname(newdata, object$x)
     }
     if ((!(is.null(newdata.z))) && ((is.null(zout)))) {
       stop("Input 'newdata.z' was provided, but input 'z' from the \n 
@@ -201,6 +231,9 @@ predict.tunecpfa <-
       if (!(is.matrix(newdata.z))) {
         stop("Input 'newdata.z', when provided, must be of class 'matrix'.")
       }
+      if (!((is.numeric(newdata.z)) || (is.logical(newdata.z)))) {
+        stop("Input 'newdata.z' must be numeric.")
+      }
       if (any(is.nan(newdata.z)) || any(is.infinite(newdata.z))) {
         stop("Input 'newdata.z' cannot contain NaN or Inf values.")
       }
@@ -209,10 +242,9 @@ predict.tunecpfa <-
       }
       if (newzdim[2] != dim(zout)[2]) {
         stop("Input 'newdata.z', when provided, must have the same number of \n
-             number of features as the number of features used in the \n
-             original input 'z' from 'tunecpfa'.")
+             features as the original input 'z' from 'tunecpfa'.")
       }
-      colnames(newdata.z) <- NULL
+      newdata.z <- byname(newdata.z, zout)
     }
     nfac <- object$opt.param$nfac
     opt.param <- object$opt.param
@@ -224,7 +256,7 @@ predict.tunecpfa <-
     } else {
       omethods <- c("PLR", "SVM", "RF", "NN", "RDA", "GBM")
       checkmethod <- sum(toupper(method) %in% omethods)
-      if (checkmethod != length(method)) {
+      if ((length(method) == 0L) || (checkmethod != length(method))) {
         stop("Input 'method' contains at least one value that is not valid.")
       }
       method <- which(omethods %in% toupper(method) == TRUE)
@@ -252,7 +284,16 @@ predict.tunecpfa <-
     Phi <- object$Phi
     scenters <- object$scenters
     sscales <- object$sscales
+    frac <- object$priorweights$frac
     const <- object$const
+    if ((model != "pca") && (!(is.null(const)))) {
+      lconst <- length(const)
+      if (nonnegcheck(const[lconst])) {
+        const[lconst] <- "nonneg"
+      } else {
+        const[lconst] <- "uncons"
+      }
+    }
     classify.weights <- vector("list", lnfac)
     names(classify.weights) <- nfac.names
     if (length(type) != 1) {
@@ -267,7 +308,8 @@ predict.tunecpfa <-
     family <- object$family
     if (family == "binomial") {
       if (!(is.null(threshold))) {
-        if ((threshold < 0) || (threshold > 1) || (length(threshold) > 1)) {
+        if ((length(threshold) != 1L) || (!(is.numeric(threshold))) || 
+            (!(isTRUE((threshold >= 0) && (threshold <= 1))))) {
           stop("Input 'threshold' must be a single real number from 0 to 1, \n
               inclusive, for binary classification.")
         }
@@ -304,6 +346,15 @@ predict.tunecpfa <-
     } else {
       storrows <- xdim[1]
     }
+    ctol <- sqrt(.Machine$double.eps)
+    zeros <- (model != "pca") && (sum(unlist(newdata)^2) + ctol <= ctol)
+    if (zeros == TRUE) {
+      newdata <- c(newdata, object$x)
+      if (model == "parafac") {
+        newdata <- array(newdata, dim = c(xold.dim[-lxdim], 
+                                          storrows + xold.dim[lxdim]))
+      }
+    }
     storfac <- matrix(NA, nrow = storrows, ncol = lmethod * lnfac)
     storprob <- vector("list", lmethod * lnfac)
     for (w in 1:lnfac) {
@@ -313,9 +364,10 @@ predict.tunecpfa <-
          Bfixed <- Bweights[[w]]
          if (lxdim == 3L) {
            ppfac <- parafac(X = newdata, nfac = nfac[w], nstart = 1, 
-                            ctol = sqrt(.Machine$double.eps), verbose = FALSE, 
+                            ctol = ctol, verbose = FALSE, 
                             const = const, Afixed = Afixed, Bfixed = Bfixed)                
            C.pred0 <- ppfac$C
+           if (zeros == TRUE) {C.pred0 <- C.pred0[1:storrows, , drop = FALSE]}
            if (!(is.null(newdata.z))) {
              if (nrow(newdata.z) != nrow(C.pred0)) {
                stop("Input 'newdata.z', when provided, must have number of \n
@@ -332,10 +384,11 @@ predict.tunecpfa <-
          if (lxdim == 4L) {
            Cfixed <- Cweights[[w]]
            ppfac <- parafac(X = newdata, nfac = nfac[w], nstart = 1, 
-                            ctol = sqrt(.Machine$double.eps), verbose = FALSE, 
+                            ctol = ctol, verbose = FALSE, 
                             const = const, Afixed = Afixed, Bfixed = Bfixed,
                             Cfixed = Cfixed)                                
            C.pred0 <- ppfac$D
+           if (zeros == TRUE) {C.pred0 <- C.pred0[1:storrows, , drop = FALSE]}
            if (!(is.null(newdata.z))) {
              if (nrow(newdata.z) != nrow(C.pred0)) {
                stop("Input 'newdata.z', when provided, must have number of \n
@@ -352,17 +405,26 @@ predict.tunecpfa <-
        } else if (model == "parafac2") {
          Phifixed <- Phi[[w]]
          phi.pfac2 <- eigen(Phifixed, symmetric = TRUE)
+         phi.sqrt <- sqrt(pmax(phi.pfac2$values, 0))
          if (nfac[w] == 1) {
-           Gfixed <- t(phi.pfac2$vectors * sqrt(phi.pfac2$values))
+           Gfixed <- t(phi.pfac2$vectors * phi.sqrt)
          } else {
-           Gfixed <- t(phi.pfac2$vectors %*% diag(sqrt(phi.pfac2$values)))
+           Gfixed <- t(phi.pfac2$vectors %*% diag(phi.sqrt))
          }
          Bfixed <- Bweights[[w]]
          if (lxdim == 3L) {
            ppfac <- parafac2(X = newdata, nfac = nfac[w], nstart = 1, 
-                             ctol = sqrt(.Machine$double.eps), verbose = FALSE, 
+                             ctol = ctol, verbose = FALSE, 
                              const = const, Gfixed = Gfixed, Bfixed = Bfixed)                
            C.pred0 <- ppfac$C
+           if (zeros == TRUE) {C.pred0 <- C.pred0[1:storrows, , drop = FALSE]}
+           if (ppfac$cflag == 2) {
+             ppfac <- parafac2(X = c(newdata, object$x), nfac = nfac[w], 
+                               nstart = 1, ctol = ctol, 
+                               verbose = FALSE, const = const, Gfixed = Gfixed, 
+                               Bfixed = Bfixed)
+             C.pred0 <- ppfac$C[1:storrows, , drop = FALSE]
+           }
            if (!(is.null(newdata.z))) {
              if (nrow(newdata.z) != nrow(C.pred0)) {
                stop("Input 'newdata.z', when provided, must have number of \n
@@ -379,10 +441,18 @@ predict.tunecpfa <-
          if (lxdim == 4L) {
            Cfixed <- Cweights[[w]]
            ppfac <- parafac2(X = newdata, nfac = nfac[w], nstart = 1, 
-                             ctol = sqrt(.Machine$double.eps), verbose = FALSE, 
+                             ctol = ctol, verbose = FALSE, 
                              const = const, Gfixed = Gfixed, Bfixed = Bfixed,
                              Cfixed = Cfixed)                                
            C.pred0 <- ppfac$D
+           if (zeros == TRUE) {C.pred0 <- C.pred0[1:storrows, , drop = FALSE]}
+           if (ppfac$cflag == 2) {
+             ppfac <- parafac2(X = c(newdata, object$x), nfac = nfac[w], 
+                               nstart = 1, ctol = ctol, 
+                               verbose = FALSE, const = const, Gfixed = Gfixed, 
+                               Bfixed = Bfixed, Cfixed = Cfixed)
+             C.pred0 <- ppfac$D[1:storrows, , drop = FALSE]
+           }
            if (!(is.null(newdata.z))) {
              if (nrow(newdata.z) != nrow(C.pred0)) {
                stop("Input 'newdata.z', when provided, must have number of \n
@@ -442,8 +512,8 @@ predict.tunecpfa <-
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 vals <- predict(plr.fit, newx = C.pred.plr, type = type.plr, 
-                                 s = lambda.min, levels = plr.fit.class)
+                 vals <- scorehelper(plr.fit, newx = C.pred.plr, 
+                                     s = lambda.min)
                  storfac[, colcount] <- as.numeric((apply(vals, 1, 
                                                           which.max))) - 1
                  colcount <- colcount + 1
@@ -466,11 +536,9 @@ predict.tunecpfa <-
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 plr.vals <- as.numeric(predict(plr.fit, 
-                                                newx = C.pred.plr, 
-                                                type = type.plr, 
-                                                s = lambda.min,
-                                                levels = plr.fit.class))
+                 plr.vals <- as.numeric(scorehelper(plr.fit, 
+                                                    newx = C.pred.plr, 
+                                                    s = lambda.min))
                  plr.dim <- dim(C.pred.plr)
                  lplr.class <- length(plr.fit.class)
                  storprob[[colcount]] <- matrix(plr.vals, nrow = plr.dim[1], 
@@ -483,19 +551,13 @@ predict.tunecpfa <-
              svm.fit <- opt.model[[w]][[2]]
              if (type == "response") {
                if (family == "binomial") {
-                 svm.prob <- attr(predict(svm.fit, C.pred, type = type,
-                                  probability = TRUE), "probabilities")
+                 svm.prob <- svmhelper(svm.fit, C.pred, frac = frac)
                  svm.prob <- svm.prob[, which(colnames(svm.prob) == "1")]
                  storfac[, colcount] <- as.numeric(svm.prob > threshold)
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 svm.prob <- attr(predict(svm.fit, C.pred, type = type,
-                                  probability = TRUE), "probabilities")
-                 sord <- cbind(1:ncol(svm.prob), 
-                               as.numeric(colnames(svm.prob)) + 1)
-                 svmord <- sord[order(sord[,2]), ]
-                 svm.prob <- svm.prob[, svmord[, 1], drop = FALSE]
+                 svm.prob <- svmhelper(svm.fit, C.pred, frac = frac)
                  storfac[, colcount] <- as.numeric((apply(svm.prob, 1, 
                                                           which.max))) - 1
                  colcount <- colcount + 1
@@ -507,42 +569,37 @@ predict.tunecpfa <-
                }
              }
              if (type == "prob") {
-               type.svm <- "response"
                if (family == "binomial") {
-                 svm.prob <- attr(predict(svm.fit, C.pred, type = type.svm,
-                                  probability = TRUE), "probabilities")
+                 svm.prob <- svmhelper(svm.fit, C.pred, frac = frac)
                  svm.prob <- svm.prob[, which(colnames(svm.prob) == "1")]
                  storprob[[colcount]] <- as.numeric(svm.prob)
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 svm.prob <- attr(predict(svm.fit, C.pred, type = type.svm,
-                                  probability = TRUE), "probabilities")
-                 sord <- cbind(1:ncol(svm.prob), 
-                               as.numeric(colnames(svm.prob)) + 1)
-                 svmord <- sord[order(sord[,2]), ]
-                 storprob[[colcount]] <- svm.prob[, svmord[, 1], drop = FALSE]
+                 storprob[[colcount]] <- svmhelper(svm.fit, C.pred, frac = frac)
                  colcount <- colcount + 1
                }
              }
            }
            if ('3' %in% method) {
              rf.fit <- opt.model[[w]][[3]]
+             C.pred.rf <- C.pred
+             colnames(C.pred.rf) <- NULL
              if (type == "response") {
                if (family == "binomial") {
-                 rf.prob <- predict(rf.fit, C.pred, type = "prob")
+                 rf.prob <- predict(rf.fit, C.pred.rf, type = "prob")
                  rf.prob <- rf.prob[, which(colnames(rf.prob) == "1")]
                  storfac[, colcount] <- as.numeric(rf.prob > threshold)
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 rf.prob <- predict(rf.fit, C.pred, type = "prob")
+                 rf.prob <- predict(rf.fit, C.pred.rf, type = "prob")
                  storfac[, colcount] <- as.numeric((apply(rf.prob, 1, 
                                                           which.max))) - 1
                  colcount <- colcount + 1
                }
                if (family == "gaussian") {
-                 rf.pred <- as.numeric(predict(rf.fit, C.pred, 
+                 rf.pred <- as.numeric(predict(rf.fit, C.pred.rf, 
                                                type = "response"))
                  storfac[, colcount] <- rf.pred * yscale + ycenter
                  colcount <- colcount + 1
@@ -550,13 +607,14 @@ predict.tunecpfa <-
              }
              if (type == "prob") {
                if (family == "binomial") {
-                 rf.prob <- predict(rf.fit, C.pred, type = "prob")
+                 rf.prob <- predict(rf.fit, C.pred.rf, type = "prob")
                  rf.prob <- rf.prob[, which(colnames(rf.prob) =="1")]
                  storprob[[colcount]] <- as.numeric(rf.prob)
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 storprob[[colcount]]  <- predict(rf.fit, C.pred, type = "prob")
+                 storprob[[colcount]]  <- predict(rf.fit, C.pred.rf, 
+                                                  type = "prob")
                  colcount <- colcount + 1
                }
              }
@@ -601,9 +659,9 @@ predict.tunecpfa <-
              num_classes <- length(levels(oyold))
              if (type == "response") {
                if (family == "binomial") {
-                 rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
-                                     y = as.numeric(oyold) - 1, 
-                                     xnew = t(C.pred), type = "posterior")
+                 rda.prob <- scorehelper(rda.fit, newx = C.pred, 
+                                         x = train.weights[[w]], 
+                                         y = as.numeric(oyold) - 1)
                  rda.prob <- matrix(rda.prob, ncol = num_classes)
                  colnames(rda.prob) <- c(0, 1)
                  rda.prob <- rda.prob[, which(colnames(rda.prob) == "1")]
@@ -611,9 +669,9 @@ predict.tunecpfa <-
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
-                                     y = as.numeric(oyold) - 1, 
-                                     xnew = t(C.pred), type = "posterior")
+                 rda.prob <- scorehelper(rda.fit, newx = C.pred, 
+                                         x = train.weights[[w]], 
+                                         y = as.numeric(oyold) - 1)
                  rda.prob <- matrix(rda.prob, ncol = num_classes)
                  storfac[, colcount] <- as.numeric((apply(rda.prob, 1, 
                                                           which.max))) - 1
@@ -622,9 +680,9 @@ predict.tunecpfa <-
              }
              if (type == "prob") {
                if (family == "binomial") {
-                 rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
-                                     y = as.numeric(oyold) - 1, 
-                                     xnew = t(C.pred), type = "posterior")
+                 rda.prob <- scorehelper(rda.fit, newx = C.pred, 
+                                         x = train.weights[[w]], 
+                                         y = as.numeric(oyold) - 1)
                  rda.prob <- matrix(rda.prob, ncol = num_classes)
                  colnames(rda.prob) <- c(0, 1)
                  rda.prob <- rda.prob[, which(colnames(rda.prob) == "1")]
@@ -632,20 +690,20 @@ predict.tunecpfa <-
                  colcount <- colcount + 1
                }
                if (family == "multinomial") {
-                 rda.prob <- predict(rda.fit, x = t(train.weights[[w]]), 
-                                     y = as.numeric(oyold) - 1, 
-                                     xnew = t(C.pred), type = "posterior")
-                 if (!is.matrix(rda.prob)) {
-                  rda.prob <- matrix(rda.prob, ncol = num_classes)
-                }
-                storprob[[colcount]] <- rda.prob
+                 rda.prob <- scorehelper(rda.fit, newx = C.pred, 
+                                         x = train.weights[[w]], 
+                                         y = as.numeric(oyold) - 1)
+                 if (!(is.matrix(rda.prob))) {
+                   rda.prob <- matrix(rda.prob, ncol = num_classes)
+                 }
+                 storprob[[colcount]] <- rda.prob
                  colcount <- colcount + 1
                }
              }
            }
            if ('6' %in% method) {
              gbm.fit <- opt.model[[w]][[6]]
-             xgdata <- xgb.DMatrix(data = C.pred)
+             xgdata <- xgb.DMatrix(data = C.pred, nthread = 1)
              num_classes <- length(levels(oyold))
              if (type == "response") {
                if (family == "binomial") {

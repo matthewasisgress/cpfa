@@ -1,12 +1,15 @@
 kcv.svm <-
-  function(x, y, foldid, svm.grid, nfolds = NULL, scale = TRUE, 
+  function(x, y, foldid = NULL, svm.grid, nfolds = NULL, scale = TRUE, 
            kernel = "radial", degree = 3, coef0 = 0, nu = 0.5,
            class.weights = NULL, cachesize = 40, tolerance = 0.001,
            shrinking = TRUE, cross = 0, probability = TRUE, fitted = TRUE,
            na.action = na.omit, parallel = FALSE, family = "binomial") 
 {
-    kcvcheck(y = y, nfolds = nfolds, parallel = parallel, foldid = foldid)
+    folds <- kcvcheck(y = y, nfolds = nfolds, parallel = parallel, 
+                      foldid = foldid)
+    nfolds <- folds$nfolds; foldid <- folds$foldid; parallel <- folds$parallel
     gauss <- (family == "gaussian")
+    if ((gauss == FALSE) && (!(is.factor(y)))) {y <- factor(y)}
     if (gauss == TRUE) {probability <- FALSE}
     if (ncol(svm.grid) == 2L) {svm.grid <- cbind(svm.grid, 0.1)}
     grid.row <- nrow(svm.grid)
@@ -30,11 +33,15 @@ kcv.svm <-
                                            tolerance = tolerance, scale = scale,
                                            kernel = kernel, degree = degree,
                                            shrinking = shrinking, cross = cross,
-                                           probability = probability, 
-                                           fitted = fitted, 
+                                           probability = FALSE, 
+                                           fitted = FALSE, 
                                            na.action = na.action)
-                           svm.pred <- predict(svm.fit, x.test, 
-                                               type = 'response')
+                           if ((gauss == TRUE) && (svm.fit$tot.nSV == 0L)) {
+                             svm.pred <- mean(range(y.train))
+                           } else {
+                             svm.pred <- predict(svm.fit, x.test, 
+                                                 type = 'response')
+                           }
                            if (gauss == TRUE) {
                              stortune[yy, 1] <- mean((svm.pred - y.test)^2)
                            } else {
@@ -56,10 +63,14 @@ kcv.svm <-
                            epsilon = svm.grid[yy, 3],
                            class.weights = class.weights, cachesize = cachesize,
                            tolerance = tolerance, shrinking = shrinking,
-                           cross = cross, probability = probability,
+                           cross = cross, probability = FALSE,
                            kernel = kernel, degree = degree, scale = scale,
-                           fitted = fitted, na.action = na.action)
-            svm.pred <- predict(svm.fit, x.test, type = 'response')
+                           fitted = FALSE, na.action = na.action)
+            if ((gauss == TRUE) && (svm.fit$tot.nSV == 0L)) {
+              svm.pred <- mean(range(y.train))
+            } else {
+              svm.pred <- predict(svm.fit, x.test, type = 'response')
+            }
             if (gauss == TRUE) {
               stortune[yy, 1] <- mean((svm.pred - y.test)^2)
             } else {
@@ -71,14 +82,31 @@ kcv.svm <-
     }
     svm.mean <- apply(cv.svm, 1, mean)
     minid <- which.min(svm.mean)
-    svm.fit.best <- svm(x, y, gamma = svm.grid[minid, 1], coef0 = coef0,
-                        cost = svm.grid[minid, 2], nu = nu, 
-                        epsilon = svm.grid[minid, 3],
-                        class.weights = class.weights, cachesize = cachesize,
-                        tolerance = tolerance, shrinking = shrinking,
-                        cross = cross, probability = probability, 
-                        kernel = kernel, degree = degree, scale = scale,
-                        fitted = fitted, na.action = na.action)
+    svm.fit.best <- NULL
+    fullfit <- function(yy, fitted) {
+      return(svm(x, y, gamma = svm.grid[yy, 1], coef0 = coef0,
+                 cost = svm.grid[yy, 2], nu = nu, epsilon = svm.grid[yy, 3], 
+                 class.weights = class.weights, cachesize = cachesize, 
+                 tolerance = tolerance, shrinking = shrinking, cross = cross, 
+                 probability = probability, kernel = kernel, degree = degree, 
+                 scale = scale, fitted = fitted, na.action = na.action))
+    }
+    for (yy in order(svm.mean)) {
+       if ((gauss == TRUE) && (fullfit(yy, FALSE)$tot.nSV == 0L)) {next}
+       svm.fit <- fullfit(yy, fitted)
+       if (yy == minid) {svm.fit.best <- svm.fit}
+       if ((probability == FALSE) || 
+           (svmcheck(svm.fit, x, frac = class.weights))) {
+         minid <- yy
+         svm.fit.best <- svm.fit
+         break
+       }
+    }
+    if (is.null(svm.fit.best)) {
+      stop("Method 'SVM' could not be fit because all values in input \n
+           'epsilon' are too large for this response (i.e., a constant fits \n
+           all observations).", call. = FALSE)
+    }
     return(list(svm.grid.id = minid, svm.fit = svm.fit.best,
                 error = svm.mean[minid]))
 }  

@@ -3,7 +3,7 @@ cpfa <-
            nrep = 5, ratio = 0.8, nfolds = 10, align = FALSE,
            method = c("PLR", "SVM", "RF", "NN", "RDA", "GBM"),
            family = c("binomial", "multinomial", "gaussian"), 
-           parameters = list(), type.out = c("measures", "descriptives"), 
+           parameters = list(), type.out = c("descriptives", "measures"), 
            foldid = NULL, prior = NULL, cmode = NULL, seeds = NULL, 
            plot.out = FALSE, plot.measures = NULL, parallel = FALSE, cl = NULL,
            verbose = TRUE, compscale = TRUE, pcarot = c("unrotated", "varimax"),
@@ -12,12 +12,18 @@ cpfa <-
     permflag <- FALSE
     models <- c("parafac", "parafac2", "pca")
     model0 <- sum(tolower(model) %in% models)
-    if ((model0 == 0L) || (model0 > 1L)) {
+    if ((model0 != 1L) || (length(model) != 1L)) {
       stop("Input 'model' not specified correctly. Input must be one of \n
            either 'parafac', 'parafac2', or 'pca'.")
     }
     model <- tolower(model)
     flattened <- NULL
+    if (typeof(x) %in% c("character", "complex", "raw")) {
+      stop("Input 'x' must be numeric.")
+    }
+    if ((is.array(x)) && (length(x) == 0L)) {
+      stop("Input 'x' must contain at least one level for each mode.")
+    }
     if (is.array(x) && (!(is.matrix(x))) && (model %in% c("parafac", "pca"))) {
       xdim <- origdim <- dim(x)                             
       lxdim <- length(xdim)
@@ -29,6 +35,7 @@ cpfa <-
       }
       if (any(is.na(x))) {stop("Input 'x' cannot contain missing values.")}
       if (!(is.null(cmode))) {
+        numcheck(cmode)
         if (!(cmode %in% (1:lxdim))) {
           stop("Input 'cmode' must be 1, 2, or 3 (or 4 if 'x' is 4-way).")
         }
@@ -58,9 +65,9 @@ cpfa <-
           if (length(y) != dim(x)[1]) {
             stop("Input 'x' was a 3-way or 4-way array, and model was 'pca'. \n 
                  Input 'y' had a length different from the last mode of 'x'. \n 
-                 When 'x' is a 3-way or 4-way array, and when model is 'pca', \n 
-                 the last mode must be the classification mode. Consider \n 
-                 permuting the array.")
+                 When 'x' is a 3-way or 4-way array, the last mode is the \n 
+                 classification mode unless input 'cmode' specifies a \n 
+                 different mode.")
           }
         }
       }
@@ -82,19 +89,17 @@ cpfa <-
         cmode <- lxdim
       }
       storlist <- vector("list", xdim[cmode])
-      if (lxdim == 3L) {
-        for (k in 1:xdim[cmode]) {storlist[[k]] <- x[, , k]}
-      } else {
-        for (k in 1:xdim[cmode]) {storlist[[k]] <- x[, , , k]}
+      for (k in 1:xdim[cmode]) {
+         slab <- if (lxdim == 3L) x[, , k] else x[, , , k]
+         if (any(xdim[-cmode] == 1)) {dim(slab) <- xdim[-cmode]}
+         storlist[[k]] <- slab
       }
       x <- storlist
       rm(storlist)
     } else if (is.list(x) && (model == "parafac2")) {
+      listcheck(x)
       xdim1 <- dim(x[[1]])
       lxdim <- length(xdim1) + 1L
-      if (!((lxdim == 3L) || (lxdim == 4L))) {
-        stop("Input 'x' must be a list of matrices or 3-way arrays.")
-      }
       if (!(is.null(cmode))) {
         cmode <- lxdim
         warning("Input 'cmode' is ignored if 'model = parafac2'. Last mode \n
@@ -153,6 +158,7 @@ cpfa <-
       }
       if (any(is.na(x))) {stop("Input 'x' cannot contain missing values.")}
       if (!(is.null(cmode))) {
+        numcheck(cmode)
         if (!(cmode %in% (1:lxdim))) {
           stop("Input 'cmode' must be 1 or 2 when model is 'pca' and when \n
                'x' is of class 'matrix'.")
@@ -176,7 +182,8 @@ cpfa <-
            Else, input 'x' cannot be of a different class.")
     }
     family <- famcheck(y = y, family = family)
-    method <- methcheck(method = method, family = family)
+    method <- methcheck(method = method, family = family, 
+                        default = missing(method))
     if (family == "gaussian") {
       y <- as.numeric(y)
       if (!(is.null(prior))) {
@@ -184,6 +191,7 @@ cpfa <-
         prior <- NULL
       }
     }
+    if (is.ordered(y)) {class(y) <- "factor"}
     if (model == "parafac") {
       if (!(length(y) == origdim[cmode])) {
         stop("Length of 'y' must match number of levels in classification \n
@@ -200,6 +208,7 @@ cpfa <-
              mode of 'x'.")
       }
     }
+    gridcheck(nfac)
     numcheck(nrep)
     if ((!(ceiling(nrep) == nrep)) || (nrep < 1)) {
       stop("Input 'nrep' must be an integer greater than 0.")
@@ -217,23 +226,23 @@ cpfa <-
       if (length(seeds) != nrep) {
         stop("Input 'seeds' must have length equal to input 'nrep'.")
       }
+      if ((!(all(is.finite(seeds)))) || 
+          (any(abs(seeds) > .Machine$integer.max))) {
+        stop("Input 'seeds' must contain only finite numbers that function \n
+             'set.seed' accepts as integers.")
+      }
       if (length(unique(seeds)) != length(seeds)) {
         warning("Not all seeds are unique.")
       }
     }
     types <- c("measures", "descriptives")
-    numtype <- sum(tolower(type.out) %in% types)
-    if (numtype == 0) {
-      stop("Input 'type.out' does not contain a valid value. Must specify \n
+    type.out <- unique(tolower(type.out))
+    numtype <- sum(type.out %in% types)
+    if ((numtype == 0) || (numtype != length(type.out))) {
+      stop("Input 'type.out' contains a value that is not valid. Must specify \n
            either 'measures' or 'descriptives' for 'type.out'.")
-    } else if (numtype > 2L) {
-      stop("Input 'type.out' contains three or more values. Must specify \n
-           either 'measures' or 'descriptives' for 'type.out'.")
-    } else if (numtype == 2L) {
-      type.out <- "descriptives"
-    } else {
-      type.out <- tolower(type.out)
     }
+    if (numtype == 2L) {type.out <- "descriptives"}
     if (model == "parafac") {
       nobs <- dim(x)[lxdim]
     } else if (model == "pca") {
@@ -246,6 +255,9 @@ cpfa <-
       lzdim <- length(zdim)
       if (!((lzdim == 2L))) {stop("Input 'z' must have two modes.")}
       if (!(is.matrix(z))) {stop("Input 'z' must be of class 'matrix'.")}
+      if (!((is.numeric(z)) || (is.logical(z)))) {
+        stop("Input 'z' must be numeric.")
+      }
       if (any(is.nan(z)) || any(is.infinite(z))) {
         stop("Input 'z' cannot contain NaN or Inf values.")
       }
@@ -263,15 +275,16 @@ cpfa <-
       warning("Input 'stratify' is ignored when 'family' is 'gaussian'.")
       stratify <- FALSE
     }
+    trainsize <- function(n) {return(ceiling(signif(n * ratio, 12)))}
     if (stratify == TRUE) {
       cla <- unique(y)
       ntrainc0 <- vapply(cla, function(lev) {
         nc <- sum(y == lev) 
-        as.integer(max(1L, min(nc - 1L, ceiling(nc * ratio))))}, 
+        as.integer(max(1L, min(nc - 1L, trainsize(nc))))}, 
         integer(1))
       ntrain <- sum(ntrainc0)
     } else {
-      ntrain <- ceiling(nobs * ratio)
+      ntrain <- trainsize(nobs)
     }
     if (ntrain >= nobs) {
       stop("Input 'ratio' is too large. For the number of observations \n
@@ -290,6 +303,7 @@ cpfa <-
       }
     }
     logicheck(plot.out); logicheck(align)
+    logicheck(parallel); logicheck(light)
     if ((align == TRUE) && (model == "pca")) {
       warning("Input 'align' was set to 'TRUE' while input 'model' was 'pca'. \n
               However, permutation alignment is only implemented for Parafac \n 
@@ -311,10 +325,11 @@ cpfa <-
       if (is.null(plot.measures)) {
         plottype <- 5
       } else {
-        plottype.num <- sum(cmeasures %in% plot.measures)
-        if (plottype.num == 0) {
+        plot.measures <- tolower(plot.measures)
+        if ((length(plot.measures) == 0L) || 
+            (!(all(plot.measures %in% cmeasures)))) {
           stop("Input 'plot.out' is true, but input 'plot.measures' does not \n
-               contain any accepted values. See help file and argument \n
+               contain only accepted values. See help file and argument \n
                'plot.measures' for a list of accepted values.")
         }
         plottype <- which(cmeasures %in% plot.measures == TRUE) + 3
@@ -324,12 +339,12 @@ cpfa <-
     stor <- array(0, dim = c(length(nfac) * length(method), nmeasures, nrep))
     predstor <- Aw <- Bw <- Cw <- Pw <- vector(mode = "list", length = nrep)
     trainIDs <- testIDs <- opara <- optmod <- Tw <- predstor
-    ycenter <- yscale <- NULL
+    ycenter <- yscale <- priorweights <- cflag <- NULL
     cmode0 <- cmode
     if (cmode == lxdim) {cmode <- NULL}
     logicheck(verbose)
     if ((parallel == TRUE) && (is.null(cl))) {
-      cl <- makeCluster(max(1L, detectCores() - 1L))
+      cl <- makeCluster(max(1L, detectCores() - 1L, na.rm = TRUE))
       on.exit({stopCluster(cl); registerDoSEQ()}, add = TRUE)
       registerDoParallel(cl)
     }
@@ -342,8 +357,7 @@ cpfa <-
          trainids <- vector("list", length(cla))
          for (gg in seq_along(cla)) {
            cidx <- which(y == cla[gg])
-           ntrainc <- max(1, min(length(cidx) - 1, 
-                                 ceiling(length(cidx) * ratio)))
+           ntrainc <- max(1, min(length(cidx) - 1, trainsize(length(cidx))))
            trainids[[gg]] <- cidx[sample.int(length(cidx), size = ntrainc)]
          }
          train.id <- trainIDs[[i]] <- unlist(trainids)
@@ -391,29 +405,63 @@ cpfa <-
                                prior = prior, cmode = NULL, parallel = parallel, 
                                cl = cl, verbose = verbose, 
                                compscale = compscale, pcarot = pcarot, ...),
+                      costwarning = function(w) {
+                        if (i > 1) {invokeRestart("muffleWarning")}},
                       signwarning = function(w) {
-                        if (i > 1) {invokeRestart("muffleWarning")}})
+                        if (i > 1) {invokeRestart("muffleWarning")}},
+                      flagwarning = function(w) {
+                        invokeRestart("muffleWarning")})
+       cflag <- rbind(cflag, tcpfalist$cflag)
        Aw[[i]] <- tcpfalist$Aweights
-       Bw[[i]] <- tcpfalist$Bweights
-       Cw[[i]] <- tcpfalist$Cweights
-       Pw[[i]] <- tcpfalist$Phi
+       Bw[i] <- list(tcpfalist$Bweights)
+       Cw[i] <- list(tcpfalist$Cweights)
+       Pw[i] <- list(tcpfalist$Phi)
        Tw[[i]] <- tcpfalist$train.weights
        opara[[i]] <- tcpfalist$opt.param
        optmod[[i]] <- tcpfalist$opt.model
-       yhat <- predict(object = tcpfalist, newdata = X.test, newdata.z = z.test, 
-                       type = "response")           
+       predstor[[i]] <- predict(object = tcpfalist, newdata = X.test,
+                                newdata.z = z.test, type = "classify.weights")
+       yhat <- NULL
+       for (w in seq_along(nfac)) {
+          preds <- imphelper(w = w, method = tcpfalist$method, 
+                             opt.model = tcpfalist$opt.model,
+                             C.pred = as.matrix(predstor[[i]][[w]]), 
+                             nfac = nfac, threshold = 0.5, 
+                             storrows = length(y.test), family = family, 
+                             y = y, ytrain = y.train, ylab = y.test, 
+                             opt.param = tcpfalist$opt.param, 
+                             train.weights = tcpfalist$train.weights[[w]],
+                             ycenter = tcpfalist$ycenter, 
+                             yscale = tcpfalist$yscale, 
+                             frac = tcpfalist$priorweights$frac)
+          colnames(preds) <- paste0("fac.", nfac[w], tolower(method))
+          yhat <- cbind(yhat, preds)
+       }
+       yhat <- as.data.frame(yhat)
        if (family == "gaussian") {
          performance <- rpm.all(x = yhat, y = y.test)
          ycenter <- c(ycenter, tcpfalist$ycenter)
          yscale <- c(yscale, tcpfalist$yscale)
        } else {
          performance <- cpm.all(x = yhat, y = y.test, level = levels(y))$cpms
+         priorweights[[i]] <- tcpfalist$priorweights
        }
        stor[ , , i] <- as.matrix(performance)
-       predstor[[i]] <- predict(object = tcpfalist, newdata = X.test,
-                                newdata.z = z.test, type = "classify.weights")
     }
     mconst <- tcpfalist$const
+    if (any(cflag == 2)) {
+      nflags <- colSums(cflag == 2)
+      flagfac <- paste0(nflags, " with ", nfac, " component(s)")[nflags > 0]
+      warning(paste0("Input 'model' was '", model, "', and the model ended \n
+              abnormally in the following number of replications (of ", nrep, 
+              "): \n
+              ", paste(flagfac, collapse = ", "), ". The reason was a \n
+              problem with the constraints in argument 'const'. Results for \n
+              these replications are not reliable. See output 'cflag', where \n
+              a value of 2 indicates these replications. Consider fewer \n
+              components, different constraints, or a larger value for \n
+              argument 'nstart'."))
+    }
     rnam <- rownames(performance)
     cnam <- colnames(performance)
     dimnames(stor)[[1]] <- rnam
@@ -445,11 +493,15 @@ cpfa <-
       toplot <- colnames(plotstor)[plottype]
       for (j in 1:length(plottype)) {
          pformula <- formula(paste0(toplot[j], " ~ ", "method * nfac"))
-         ylimits <- c(0, 1)
-         if (family == "gaussian") {
-           plotvals <- na.omit(plotstor[[toplot[j]]])
-           if (length(plotvals) > 0L) {ylimits <- range(plotvals)}
+         plotvals <- na.omit(plotstor[[toplot[j]]])
+         if (length(plotvals) == 0L) {
+           warning(paste0("All values are missing for performance measure '", 
+                          toplot[j], "'. Thus, no box plot was created for \n 
+                          this measure."))
+           next
          }
+         ylimits <- c(0, 1)
+         if (family == "gaussian") {ylimits <- range(plotvals)}
          boxplot(pformula, data = plotstor, ylim = ylimits,
                  xlab = "Method and Number of Components", na.rm = FALSE,
                  ylab = toupper(toplot[j]), main = "Performance Measure")
@@ -470,7 +522,8 @@ cpfa <-
                        family = family, lxdim = lxdim, trainIDs = trainIDs, 
                        testIDs = testIDs, flattened = flattened, 
                        targetmod = NULL, changeorders = NULL, tccb = NULL,
-                       aligned = FALSE, ycenter = ycenter, yscale = yscale)
+                       aligned = FALSE, ycenter = ycenter, yscale = yscale, 
+                       priorweights = priorweights, cflag = cflag)
       class(cpfalist) <- "wrapcpfa"
       if (align == TRUE) {
         paligned <- postalign(cpfalist)
@@ -500,7 +553,8 @@ cpfa <-
                        family = family, lxdim = lxdim, trainIDs = trainIDs, 
                        testIDs = testIDs, flattened = flattened, 
                        targetmod = NULL, changeorders = NULL, tccb = NULL,
-                       aligned = FALSE, ycenter = ycenter, yscale = yscale)
+                       aligned = FALSE, ycenter = ycenter, yscale = yscale, 
+                       priorweights = priorweights, cflag = cflag)
       class(cpfalist) <- "wrapcpfa"
       if (align == TRUE) {
         paligned <- postalign(cpfalist)

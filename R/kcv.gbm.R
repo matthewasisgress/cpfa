@@ -4,7 +4,20 @@ kcv.gbm <-
            min_child_weight = 1,
            colsample_bytree = 1, booster = "gbtree", parallel = FALSE) 
 {
-    kcvcheck(y = y, nfolds = nfolds, parallel = parallel, foldid = foldid)
+    folds <- kcvcheck(y = y, nfolds = nfolds, parallel = parallel, 
+                      foldid = foldid)
+    nfolds <- folds$nfolds; foldid <- folds$foldid; parallel <- folds$parallel
+    family <- match.arg(family)
+    if ((family != "gaussian") && (!(is.factor(y)))) {y <- factor(y)}
+    if ((is.null(weights)) && (family == "gaussian")) {
+      weights <- rep(1, length(y))
+    }
+    if (is.null(weights)) {
+      frac <- table(y) / length(y)
+      names(frac) <- seq_along(levels(y)) - 1
+      wtemp <- as.numeric(frac[y])
+      weights <- 1 / (wtemp * (length(y) / sum(wtemp)))
+    }
     if (family == "binomial") {objective <- "binary:logistic"; threshold <- 0.5}
     if (family == "multinomial") {objective <- "multi:softprob"}
     if (family == "gaussian") {
@@ -22,10 +35,10 @@ kcv.gbm <-
                         y.train <- y[which(foldid != gg)]
                         trweights <- as.matrix(weights[which(foldid != gg)])
                         xgtrain <- xgb.DMatrix(data = x.train, label = y.train, 
-                                               weight = trweights)
+                                               weight = trweights, nthread = 1)
                         x.test <- x[which(foldid == gg), , drop = FALSE]
                         y.test <- y[which(foldid == gg)]
-                        xgtest <- xgb.DMatrix(data = x.test)
+                        xgtest <- xgb.DMatrix(data = x.test, nthread = 1)
                         stortune <- matrix(rep(0, grid.row), ncol = 1)
                         for (yy in 1:grid.row) {
                            params <- list(booster = booster,
@@ -34,7 +47,8 @@ kcv.gbm <-
                                           max_depth = gbm.grid[yy, 2],
                                           min_child_weight = min_child_weight,
                                           subsample = gbm.grid[yy, 3],
-                                          colsample_bytree = colsample_bytree)
+                                          colsample_bytree = colsample_bytree,
+                                          nthread = 1)
                            if (family == "multinomial") {
                              params$num_class <- num_classes
                            }                                                    
@@ -67,17 +81,17 @@ kcv.gbm <-
          y.train <- y[which(foldid != gg)]
          trweights <- as.matrix(weights[which(foldid != gg)])
          xgtrain <- xgb.DMatrix(data = x.train, label = y.train, 
-                                weight = trweights)
+                                weight = trweights, nthread = 1)
          x.test <- x[which(foldid == gg), , drop = FALSE]
          y.test <- y[which(foldid == gg)]
-         xgtest <- xgb.DMatrix(data = x.test)
+         xgtest <- xgb.DMatrix(data = x.test, nthread = 1)
          stortune <- matrix(rep(0, grid.row), ncol = 1)
          for (yy in 1:grid.row) {
             params <- list(booster = booster, objective = objective,
                            eta = gbm.grid[yy, 1], max_depth = gbm.grid[yy, 2],
                            min_child_weight = min_child_weight,
                            subsample = gbm.grid[yy, 3],
-                           colsample_bytree = colsample_bytree)
+                           colsample_bytree = colsample_bytree, nthread = 1)
             if (family == "multinomial") {params$num_class <- num_classes}
             gbm.fit <- xgboost::xgb.train(params = params, data = xgtrain,
                                           nrounds = gbm.grid[yy, 4], 
@@ -106,9 +120,9 @@ kcv.gbm <-
                    eta = gbm.grid[minid, 1], max_depth = gbm.grid[minid, 2],
                    min_child_weight = min_child_weight,
                    subsample = gbm.grid[minid, 3], 
-                   colsample_bytree = colsample_bytree)
+                   colsample_bytree = colsample_bytree, nthread = 1)
     if (family == "multinomial") {params$num_class <- num_classes}
-    xgdata <- xgb.DMatrix(data = x, label = y, weight = weights)
+    xgdata <- xgb.DMatrix(data = x, label = y, weight = weights, nthread = 1)
     gbm.fit.best <- xgboost::xgb.train(params = params, data = xgdata, 
                                        nrounds = gbm.grid[minid, 4], 
                                        verbose = 0)
