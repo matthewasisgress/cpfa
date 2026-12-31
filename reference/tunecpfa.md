@@ -745,12 +745,12 @@ tune.object
 #>                by Model and Method: 
 #> 
 #> PARAFAC with 3 component(s): 
-#>   PLR:  Error = 0.1396 (0.028)
+#>   PLR:  Error = 0.1396 (0.033)
 #>   SVM:  Error = 0.1396 (0.009)
-#>   RF:  Error = 0.1497 (0.056)
-#>   NN:  Error = 0.1292 (0.015)
-#>   RDA:  Error = 0.1295 (0.058)
-#>   GBM:  Error = 0.1396 (0.091)
+#>   RF:  Error = 0.1497 (0.046)
+#>   NN:  Error = 0.1292 (0.013)
+#>   RDA:  Error = 0.1295 (0.046)
+#>   GBM:  Error = 0.1396 (0.069)
 
 ########## Parafac example with 3-way array and numeric response ##########
 # set seed and simulate a three-way array connected to a numeric response
@@ -800,6 +800,6 @@ tune.object
 #>                by Model and Method: 
 #> 
 #> PARAFAC with 2 component(s): 
-#>   PLR:  Error = 0.4283 (0.049)
-#>   SVM:  Error = 0.4207 (0.023)
+#>   PLR:  Error = 0.4283 (0.044)
+#>   SVM:  Error = 0.4207 (0.022)
 ```

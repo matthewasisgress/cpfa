@@ -2214,18 +2214,23 @@ These are choices for you to make.
   reference less, the full name of the author, and small corrections
   elsewhere (bugs 31 and 63).
 - **Package files:** `ChangeLog` and `DESCRIPTION` are updated for
-  version 1.4.0. The date is 2026-12-27 in `DESCRIPTION` and 2027-01-27
-  in `ChangeLog`, as you set it. Make them the same when you release the
-  package, but not earlier: `R CMD check` gives a note if the date in
-  `DESCRIPTION` is more than seven days ahead or more than 31 days old.
-  `inst/CITATION` (2026) and the vignette (December 2026) contain a date
-  as well. `inst/CITATION` has the full name of the author.
-  `DESCRIPTION` now lists the imported packages that are part of R, and
-  requires at least version 1.5.0.2 of **xgboost**. It also suggests
-  **testthat** and **CMLS** for the tests, and its text mentions
-  regression and ensembles. Your own edits to `ChangeLog` are kept.
-  `.Rbuildignore` leaves this document, `README.html`, `cpfa-logo.png`,
-  `LICENSE`, and files that end in `-Ex.R` out of the package.
+  version 1.4.0. On December 31, the entries for 1.4.0 in `ChangeLog`
+  were grouped by topic and shortened from 61 to 26. Details that only
+  matter to developers, such as single invalid inputs and imports that
+  were not used, are only in this document. Entries for 1.3.3 and
+  earlier did not change. The date is 2026-12-27 in `DESCRIPTION` and
+  2027-01-27 in `ChangeLog`, as you set it. Make them the same when you
+  release the package, but not earlier: `R CMD check` gives a note if
+  the date in `DESCRIPTION` is more than seven days ahead or more than
+  31 days old. `inst/CITATION` (2026) and the vignette (December 2026)
+  contain a date as well. `inst/CITATION` has the full name of the
+  author. `DESCRIPTION` now lists the imported packages that are part of
+  R, and requires at least version 1.5.0.2 of **xgboost**. It also
+  suggests **testthat** and **CMLS** for the tests, and its text
+  mentions regression and ensembles. Your own edits to `ChangeLog` are
+  kept. `.Rbuildignore` leaves this document, `README.html`,
+  `cpfa-logo.png`, `LICENSE`, and files that end in `-Ex.R` out of the
+  package.
 - **README:** `README.md` and `README.html` mention regression and
   ensembles, and state the same license as `DESCRIPTION`. The badges in
   `README.md` use `https`.

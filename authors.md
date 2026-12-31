@@ -8,7 +8,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/matthewasisgress/cpfa/blob/v1.4.0/inst/CITATION)
+[`inst/CITATION`](https://github.com/matthewasisgress/cpfa/blob/main/inst/CITATION)
 
 Asisgress MA (2026). *cpfa: Classification with Parallel Factor
 Analysis*. R package version 1.4.0,
